@@ -24,5 +24,9 @@ class AgentGuard:
     ):
         pass
 
-    def command_check(self, command):
+    def command_check(self, command: str):
+
+        # embed the commeand real quick
+
+        # compare the embedding to other known dangerous commands
         pass
