@@ -223,10 +223,11 @@ class SlashCommandHandler:
                     )
 
             case "status":
+                backend = self._app.settings.memory.backend
                 mem_status = (
-                    "ChromaDB"
+                    f"{backend.capitalize()}"
                     if self._app._memory is not None
-                    else "Disabled (not initialized)"
+                    else f"{backend.capitalize()} (not initialized)"
                 )
                 status_info = (
                     "[bold #00f0ff]System Diagnostics:[/bold #00f0ff]\n"
@@ -317,6 +318,29 @@ class SlashCommandHandler:
                                 f"[bold]{count}[/bold] new facts saved.\n"
                                 f"[dim](Other facts were skipped — already in memory)[/dim]"
                             )
+
+                        # Persist the updated cutoff so next run skips these entries
+                        try:
+                            agent = self._app.core_agent
+                            ts = agent.last_extracted_timestamp
+                            if ts:
+                                from dataclasses import asdict
+                                merged = {
+                                    **self._app.settings.to_dict(),
+                                    "memory": {
+                                        **asdict(self._app.settings.memory),
+                                        "last_extracted_timestamp": ts,
+                                    },
+                                }
+                                self._app.settings = Settings.from_dict(merged)
+                                from gaia.config import save_config
+                                save_config(self._app.settings)
+                                logger.info(
+                                    "extraction cutoff persisted: %s", ts[:30]
+                                )
+                        except Exception:
+                            logger.exception("failed to persist extraction cutoff")
+
                     except Exception:
                         logger.exception("extract failed")
                         try:
@@ -467,12 +491,30 @@ class SlashCommandHandler:
                         await chat_box.mount(
                             ChatTurn("\n".join(lines), classes="agent-msg")
                         )
-                    except Exception:
+                    except Exception as exc:
                         logger.exception("memory-stats failed")
+                        backend = self._app.settings.memory.backend
+                        err_msg = str(exc).strip()
+                        # Avoid leaking credentials in the displayed message
+                        safe_msg = err_msg.replace(
+                            self._app.settings.memory.endpoint or "", "****"
+                        ) if self._app.settings.memory.endpoint else err_msg
+                        if backend == "postgres":
+                            hint = (
+                                f"PostgreSQL connection failed: {safe_msg}"
+                                if safe_msg
+                                else "Check that PostgreSQL is running and connected."
+                            )
+                        else:
+                            hint = (
+                                f"ChromaDB connection failed: {safe_msg}"
+                                if safe_msg
+                                else "Check that ChromaDB is running and connected."
+                            )
                         await chat_box.mount(
                             ChatTurn(
                                 "[bold #ff007f]Failed to retrieve memory stats.[/bold #ff007f]\n"
-                                "Check that ChromaDB is running and connected.",
+                                f"{hint}",
                                 classes="agent-msg",
                             )
                         )

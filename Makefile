@@ -1,9 +1,32 @@
-.PHONY: help docker-build docker-run docker-stop docker-clean docker-logs docker-push compose-up compose-down compose-logs
+# Auto-detect the compose command and install podman-compose if needed
+COMPOSE_CMD := $(shell \
+	if podman compose version >/dev/null 2>&1; then echo "podman compose"; \
+	elif command -v podman-compose >/dev/null 2>&1; then echo "podman-compose"; \
+	elif [ -f "$(CURDIR)/.venv/bin/podman-compose" ]; then echo "$(CURDIR)/.venv/bin/podman-compose"; \
+	elif command -v docker-compose >/dev/null 2>&1; then echo "docker-compose"; \
+	elif command -v docker >/dev/null 2>&1; then echo "docker compose"; \
+	else echo ""; fi \
+)
+
+.PHONY: help docker-build docker-run docker-stop docker-clean docker-logs docker-push compose-up-chroma compose-up-postgres compose-down compose-logs compose-build postgres-up postgres-down pgadmin-up pgadmin-down pgadmin-open chroma-up chroma-down install-compose
 
 IMAGE ?= gaia:latest
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*?##/ {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+# ── Compose setup ──────────────────────────────────────────────────
+
+install-compose: ## Install podman-compose if not present
+	@if [ -z "$(COMPOSE_CMD)" ]; then \
+		(pip3 install podman-compose 2>/dev/null || pip install podman-compose 2>/dev/null) && \
+		echo "podman-compose installed"; \
+		if [ -z "$(COMPOSE_CMD)" ]; then \
+			echo "ERROR: Could not install podman-compose."; \
+			echo "Install manually: pip3 install podman-compose"; \
+			exit 1; \
+		fi \
+	fi
 
 # ── Single container ───────────────────────────────────────────────
 
@@ -45,21 +68,45 @@ docker-push: ## Push to a registry (set REGISTRY env var)
 	podman tag $(IMAGE) $(REGISTRY) && podman push $(REGISTRY) || \
 	docker tag $(IMAGE) $(REGISTRY) && docker push $(REGISTRY)
 
-# ── Compose (multi-container: Gaia + ChromaDB) ─────────────────────
+# ── Compose (separate stacks — pick one) ───────────────────────────
 
-COMPOSE_CMD := $(shell command -v podman 2>/dev/null && echo "podman compose" || echo "docker compose")
+compose-up-chroma: install-compose ## Start Gaia + ChromaDB (chroma memory backend)
+	$(COMPOSE_CMD) -f docker-compose.chroma.yml up -d
 
-compose-up: ## Start full stack (Gaia + ChromaDB)
-	$(COMPOSE_CMD) -f docker-compose.yml up -d
+compose-up-postgres: install-compose ## Start Gaia + PostgreSQL (postgres memory backend)
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml up -d
 
-compose-up-ollama: ## Start full stack + Ollama
-	LLM_ENDPOINT=http://llama:11434 $(COMPOSE_CMD) -f docker-compose.yml up -d
+compose-down: install-compose ## Stop and remove compose services
+	$(COMPOSE_CMD) -f docker-compose.chroma.yml down 2>/dev/null; \
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml down 2>/dev/null || true
 
-compose-down: ## Stop and remove all compose services
-	$(COMPOSE_CMD) -f docker-compose.yml down
+compose-logs: install-compose ## Tail compose logs (all services)
+	$(COMPOSE_CMD) -f docker-compose.chroma.yml logs -f 2>/dev/null; \
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml logs -f 2>/dev/null || true
 
-compose-logs: ## Tail compose service logs
-	$(COMPOSE_CMD) -f docker-compose.yml logs -f
+compose-build: install-compose ## Rebuild all compose images
+	$(COMPOSE_CMD) -f docker-compose.chroma.yml build --pull 2>/dev/null; \
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml build --pull 2>/dev/null || true
 
-compose-build: ## Rebuild all compose images
-	$(COMPOSE_CMD) -f docker-compose.yml build --pull
+# ── Individual services ────────────────────────────────────────────
+
+postgres-up: install-compose ## Start PostgreSQL + pgvector only
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml up -d postgres
+
+postgres-down: install-compose ## Stop PostgreSQL only
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml down postgres
+
+pgadmin-up: install-compose ## Start pgAdmin (http://localhost:5050)
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml up -d pgadmin
+
+pgadmin-down: install-compose ## Stop pgAdmin only
+	$(COMPOSE_CMD) -f docker-compose.postgres.yml down pgadmin
+
+pgadmin-open: install-compose ## Open pgAdmin in browser (http://localhost:5050)
+	open http://localhost:5050 2>/dev/null || xdg-open http://localhost:5050 2>/dev/null || echo "Open http://localhost:5050"
+
+chroma-up: install-compose ## Start ChromaDB only
+	$(COMPOSE_CMD) -f docker-compose.chroma.yml up -d chroma
+
+chroma-down: install-compose ## Stop ChromaDB only
+	$(COMPOSE_CMD) -f docker-compose.chroma.yml down chroma

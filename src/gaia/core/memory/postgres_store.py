@@ -21,7 +21,7 @@ Configure in settings:
     {
         "memory": {
             "backend": "postgres",
-            "chroma_endpoint": "postgresql://gaia:gaia@localhost:5432/gaia"
+            "endpoint": "postgresql://gaia:gaia@localhost:5432/gaia"
         }
     }
 """
@@ -126,6 +126,13 @@ def _sanitize_meta(meta: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in meta.items() if v is not None}
 
 
+def _ts(val) -> str:
+    """Convert a datetime value to ISO string, or return empty string."""
+    if isinstance(val, datetime):
+        return val.isoformat()
+    return val or ""
+
+
 def _embedding_vec(text: str) -> list[float]:
     """Generate an embedding vector for *text*."""
     return generate_embedding(text)
@@ -159,6 +166,7 @@ class PostgresMemoryStore:
             endpoint = f"postgresql://{user}:{password}@{host}:{port}/{db}"
 
         self._conn_str = endpoint
+        self._pool_size = pool_size
         self._pool: Any | None = None
 
     # ── Lifecycle ────────────────────────────────────────────────
@@ -178,9 +186,8 @@ class PostgresMemoryStore:
         self._pool = ConnectionPool(
             self._conn_str,
             min_size=1,
-            max_size=pool_size,
+            max_size=self._pool_size,
             timeout=10,
-            row_factory=dict_row,
         )
 
         # Wait for the pool to be ready
@@ -213,9 +220,13 @@ class PostgresMemoryStore:
             conn.execute(sql, params or {})
 
     def _fetch(self, sql: str, params: dict | None = None) -> list[dict]:
-        """Execute a query and return rows."""
+        """Execute a query and return rows as dicts."""
+        from psycopg.rows import dict_row
+
         with self._pool.connection() as conn:
-            return conn.execute(sql, params or {}).fetchall()
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(sql, params or {})
+                return cur.fetchall()
 
     # ── Semantic operations ──────────────────────────────────────
 
@@ -305,9 +316,13 @@ class PostgresMemoryStore:
                 "confidence": float(r.get("confidence", 0.0)),
                 "source": r["source"] or "unknown",
                 "source_id": r.get("source_id"),
-                "created_at": r["created_at"] or "",
-                "updated_at": r.get("updated_at", ""),
-                "metadata": json.loads(r["metadata"]) if r.get("metadata") else None,
+                "created_at": _ts(r.get("created_at")),
+                "updated_at": _ts(r.get("updated_at")),
+                "metadata": (
+                    r["metadata"]
+                    if isinstance(r.get("metadata"), dict)
+                    else json.loads(r["metadata"]) if r.get("metadata") else None
+                ),
             }
             for r in rows
         ]
@@ -346,9 +361,13 @@ class PostgresMemoryStore:
                 "confidence": float(r.get("confidence", 0.0)),
                 "source": r["source"] or "unknown",
                 "source_id": r.get("source_id"),
-                "created_at": r["created_at"] or "",
-                "updated_at": r.get("updated_at", ""),
-                "metadata": json.loads(r["metadata"]) if r.get("metadata") else None,
+                "created_at": _ts(r.get("created_at")),
+                "updated_at": _ts(r.get("updated_at")),
+                "metadata": (
+                    r["metadata"]
+                    if isinstance(r.get("metadata"), dict)
+                    else json.loads(r["metadata"]) if r.get("metadata") else None
+                ),
                 "distance": dist,
             })
 
@@ -447,10 +466,10 @@ class PostgresMemoryStore:
                 "event_id": r["event_id"],
                 "event_type": r.get("event_type", "unknown"),
                 "conversation_id": r.get("conversation_id"),
-                "timestamp": r.get("timestamp", "") or "",
+                "timestamp": _ts(r.get("timestamp")),
                 "summary": r.get("summary", "") or "",
                 "payload": r.get("payload", "{}"),
-                "created_at": r.get("created_at", "") or "",
+                "created_at": _ts(r.get("created_at")),
             }
             for r in rows
         ]
@@ -470,10 +489,10 @@ class PostgresMemoryStore:
                 "event_id": r["event_id"],
                 "event_type": r.get("event_type", "unknown"),
                 "conversation_id": r.get("conversation_id"),
-                "timestamp": r.get("timestamp", "") or "",
+                "timestamp": _ts(r.get("timestamp")),
                 "summary": r.get("summary", "") or "",
                 "payload": r.get("payload", "{}"),
-                "created_at": r.get("created_at", "") or "",
+                "created_at": _ts(r.get("created_at")),
             }
             for r in rows
         ]
@@ -554,8 +573,8 @@ class PostgresMemoryStore:
             "enabled": r.get("enabled", 1),
             "version": r.get("version", 1),
             "source_file": r.get("source_file"),
-            "created_at": r.get("created_at", ""),
-            "updated_at": r.get("updated_at", ""),
+            "created_at": _ts(r.get("created_at")),
+            "updated_at": _ts(r.get("updated_at")),
         }
 
     async def procedure_search(
@@ -589,7 +608,7 @@ class PostgresMemoryStore:
                 "enabled": r.get("enabled", 1),
                 "version": r.get("version", 1),
                 "source_file": r.get("source_file"),
-                "created_at": r.get("created_at", ""),
+                "created_at": _ts(r.get("created_at")),
             }
             for r in rows
         ]

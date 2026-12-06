@@ -2,7 +2,7 @@
 
 import json
 import os
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,7 @@ class MemoryConfig:
     memory_dir: str = "~/.gaia/memory"
     retention_days: int = 30
     endpoint: str | None = None  # Backend endpoint URL (ChromaDB or PostgreSQL)
+    last_extracted_timestamp: str | None = None  # ISO-8601 cutoff for extraction
 
 
 @dataclass(frozen=True)
@@ -72,8 +73,10 @@ class Settings:
                 memory_dir=d.get("memory_dir", "~/.gaia/memory"),
                 retention_days=(mem_raw.get("retention_days", 30)
                                 if isinstance(mem_raw, dict) else 30),
-                endpoint=(mem_raw.get("endpoint")
+                endpoint=(mem_raw.get("endpoint") or mem_raw.get("chroma_endpoint")
                           if isinstance(mem_raw, dict) else None),
+                last_extracted_timestamp=(mem_raw.get("last_extracted_timestamp")
+                                          if isinstance(mem_raw, dict) else None),
             ),
         )
 
@@ -96,6 +99,7 @@ class Settings:
                 "backend": self.memory.backend,
                 "retention_days": self.memory.retention_days,
                 "endpoint": self.memory.endpoint,
+                "last_extracted_timestamp": self.memory.last_extracted_timestamp,
             },
         }
 

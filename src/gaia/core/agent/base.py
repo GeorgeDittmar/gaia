@@ -28,6 +28,27 @@ if TYPE_CHECKING:
 from gaia.config import SETTINGS_DIR
 from gaia.core.context import ContextWindow, _DEFAULT_MAX_TOKENS, _DEFAULT_MIN_AGE_TURNS
 
+
+def _msg_role_content(msg) -> tuple[str, str]:
+    """Extract (role, content) from a message that may be a dict or pydantic-ai dataclass."""
+    if isinstance(msg, dict):
+        return msg.get("role", "unknown"), msg.get("content", "")
+
+    # pydantic-ai ModelRequest/ModelResponse: has .parts
+    parts = getattr(msg, "parts", None)
+    if parts is None:
+        return "unknown", ""
+
+    # Build role and content from parts
+    role = parts[0].part_kind if parts else "unknown"
+    # Collect text content from all parts
+    content_parts = []
+    for p in parts:
+        # TextPart, UserPromptPart, SystemPromptPart all have .content
+        if hasattr(p, "content") and isinstance(p.content, str):
+            content_parts.append(p.content)
+    return role, " ".join(content_parts)
+
 # Auto-classification keywords for extracted facts
 _PREFERENCE_KEYWORDS = frozenset([
     "name", "location", "lives", "born", "from", "job", "role",
@@ -134,6 +155,7 @@ class Gaia:
         api_key: str = "not-needed",
         memory: MemoryStore | None = None,
         max_context_tokens: int = _DEFAULT_MAX_TOKENS,
+        last_extracted_timestamp: str | None = None,
     ) -> None:
         self._system_prompt = system_prompt
         self._model_name = model_name
@@ -158,7 +180,7 @@ class Gaia:
         self.__planner_agent = self._make_planner_agent()
         self.__user_summary = self._load_user_summary()
         self.__last_summary_time: datetime | None = None
-        self.__last_extracted_timestamp: str | None = None  # oldest processed event timestamp
+        self.__last_extracted_timestamp: str | None = last_extracted_timestamp
         full_instructions = self._system_prompt
         if self.__user_summary:
             full_instructions = (
@@ -422,6 +444,15 @@ class Gaia:
         """Return the currently loaded user summary text."""
         return self.__user_summary
 
+    @property
+    def last_extracted_timestamp(self) -> str | None:
+        """Return the cutoff timestamp for the next extraction."""
+        return self.__last_extracted_timestamp
+
+    def set_last_extracted_timestamp(self, ts: str | None) -> None:
+        """Update the cutoff timestamp for the next extraction."""
+        self.__last_extracted_timestamp = ts
+
     async def generate_user_summary(self) -> str:
         """Generate a user summary from accumulated conversation data.
 
@@ -574,8 +605,7 @@ class Gaia:
                 recent = self.__message_hist[-10:]
                 history_text = ""
                 for msg in recent:
-                    role = msg.get("role", "unknown")
-                    content = msg.get("content", "")
+                    role, content = _msg_role_content(msg)
                     history_text += f"{role}: {content[:200]}\n"
 
                 planner_input = (
@@ -680,8 +710,9 @@ class Gaia:
             rollup_msgs = self._context_window.oldest_half(messages)
             if rollup_msgs:
                 rollup_text = "\n".join(
-                    f"{m.get('role', 'unknown')}: {str(m.get('content', ''))[:500]}"
+                    f"{r}: {str(c)[:500]}"
                     for m in rollup_msgs
+                    for r, c in [_msg_role_content(m)]
                 )
                 try:
                     summary = await self._summarize_turns(rollup_text)

@@ -329,6 +329,7 @@ class GaiaTUIApp(App):
             endpoint=self.settings.endpoint,
             memory=self._memory,
             max_context_tokens=self.settings.max_context_tokens,
+            last_extracted_timestamp=self.settings.memory.last_extracted_timestamp,
         )
         self._slash_handler = SlashCommandHandler(self)
         self.is_shutting_down = False
@@ -411,6 +412,24 @@ class GaiaTUIApp(App):
             )
             if count > 0:
                 logger.info("periodic extraction saved %d facts", count)
+                # Persist the updated cutoff so next run skips these entries
+                try:
+                    ts = self.__core_agent.last_extracted_timestamp
+                    if ts:
+                        from dataclasses import asdict
+                        merged = {
+                            **self.settings.to_dict(),
+                            "memory": {
+                                **asdict(self.settings.memory),
+                                "last_extracted_timestamp": ts,
+                            },
+                        }
+                        self.settings = Settings.from_dict(merged)
+                        from gaia.config import save_config
+                        save_config(self.settings)
+                        logger.info("periodic extraction cutoff persisted")
+                except Exception:
+                    logger.exception("failed to persist extraction cutoff")
         except Exception:
             logger.exception("periodic extraction failed")
 
@@ -444,7 +463,7 @@ class GaiaTUIApp(App):
         if self._memory is None:
             return
         try:
-            last_time = self.__core_agent.__last_summary_time
+            last_time = self.__core_agent.last_summary_time
             if last_time is None or (
                 datetime.now() - last_time
             ).total_seconds() > self._SUMMARIZE_MIN_AGE_MINUTES * 60:
@@ -597,15 +616,25 @@ class GaiaTUIApp(App):
         """Display a chat message explaining the memory failure."""
         try:
             chat_box = self.query_one("#chat-container", ScrollableContainer)
-            chat_box.mount(
-                ChatTurn(
+            backend = self.settings.memory.backend
+            if backend == "postgres":
+                msg = (
+                    "[bold #ff007f]⚠ Memory Unavailable:[/bold #ff007f] "
+                    "Could not connect to PostgreSQL.\n"
+                    "  • Make sure PostgreSQL is running (default: localhost:5432)\n"
+                    "  • Check the session log in ~/.gaia/logs/ for details\n"
+                    "  • Start with: [bold]make compose-up-postgres[/bold]"
+                )
+            else:
+                msg = (
                     "[bold #ff007f]⚠ Memory Unavailable:[/bold #ff007f] "
                     "Could not connect to ChromaDB.\n"
-                    "  • Make sure ChromaDB is running (default: http://localhost:8000)\n"
+                    "  • Make sure ChromaDB is running (default: localhost:8000)\n"
                     "  • Check the session log in ~/.gaia/logs/ for details\n"
-                    "  • Start with: [bold]docker run -d -p 8000:8000 chromadb/chroma[/bold]",
-                    classes="agent-msg",
+                    "  • Start with: [bold]make compose-up-chroma[/bold]"
                 )
+            chat_box.mount(
+                ChatTurn(msg, classes="agent-msg"),
             )
             chat_box.scroll_end()
         except Exception:
