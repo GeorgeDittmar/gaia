@@ -9,18 +9,18 @@ from gaia.config import MemoryConfig, Settings
 from gaia.gaia_tui_app import GaiaTUIApp
 
 
-class TestMemoryFactoryCreatesChromaByDefault:
-    """MemoryFactory.create returns ChromaMemoryStore for default backend."""
+class TestMemoryFactoryCreatesPostgresByDefault:
+    """MemoryFactory.create returns PostgresMemoryStore for default backend."""
 
-    def test_creates_chroma_store_with_default_settings(self):
-        """Default settings produce a ChromaMemoryStore."""
+    def test_creates_postgres_store_with_default_settings(self):
+        """Default settings produce a PostgresMemoryStore."""
         from gaia.core.memory.factory import MemoryFactory
 
-        settings = Settings()  # backend="chroma" by default
+        settings = Settings()  # backend="postgres" by default
         store = MemoryFactory.create(settings)
 
         assert store is not None
-        assert type(store).__name__ == "ChromaMemoryStore"
+        assert type(store).__name__ == "PostgresMemoryStore"
 
 
 class TestMemoryFactoryCreatesChromaWhenConfigured:

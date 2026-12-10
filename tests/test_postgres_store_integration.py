@@ -4,21 +4,25 @@ These tests exercise the raw SQL in ``gaia.core.memory.postgres_store`` end to
 end and are SKIPPED automatically when no database is reachable, so the rest
 of the suite stays green without one.
 
+These tests are DESTRUCTIVE: the episodic prune test deletes ALL episodic
+rows in the target database. They only run when GAIA_TEST_POSTGRES_DSN is
+explicitly set — never against an auto-detected localhost, so a plain
+``uv run pytest`` can never touch a real database.
+
 To start a throwaway database (matches docker-compose.postgres.yml):
 
     podman run -d --name gaia-test-postgres \\
         -e POSTGRES_USER=gaia -e POSTGRES_PASSWORD=gaia -e POSTGRES_DB=gaia \\
-        -p 5432:5432 docker.io/pgvector/pgvector:pg17
+        -p 5433:5432 docker.io/pgvector/pgvector:pg17
 
-Wait a few seconds for readiness, then run:
+Wait a few seconds for readiness, then run (note port 5433 — keeps the
+real gaia-postgres on 5432 out of reach):
 
-    uv run pytest tests/test_postgres_store_integration.py -v
+    GAIA_TEST_POSTGRES_DSN=postgresql://gaia:gaia@localhost:5433/gaia \\
+        uv run pytest tests/test_postgres_store_integration.py -v
 
-Set GAIA_TEST_POSTGRES_DSN to override the connection string — but do NOT
-point it at a persistent/shared database: the episodic prune test deletes
-ALL episodic rows, beyond this run's RUN_ID.  The real sentence-transformers
-model is never loaded: ``generate_embedding`` is monkeypatched with a
-deterministic, fast fake (see ``_fake_embedding``).
+The real sentence-transformers model is never loaded: ``generate_embedding``
+is monkeypatched with a deterministic, fast fake (see ``_fake_embedding``).
 """
 
 from __future__ import annotations
@@ -30,9 +34,14 @@ from uuid import uuid4
 
 import pytest
 
-DSN = os.environ.get(
-    "GAIA_TEST_POSTGRES_DSN", "postgresql://gaia:gaia@localhost:5432/gaia"
-)
+DSN = os.environ.get("GAIA_TEST_POSTGRES_DSN")
+if not DSN:
+    pytest.skip(
+        "GAIA_TEST_POSTGRES_DSN not set — these tests are destructive "
+        "(prune deletes ALL episodic rows); point it at a THROWAWAY database "
+        "only. See module docstring.",
+        allow_module_level=True,
+    )
 
 try:
     import psycopg

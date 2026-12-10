@@ -21,7 +21,7 @@ class MemoryConfig:
     ``Settings.from_dict()`` which validates the backend value.
     """
 
-    backend: str = "chroma"  # "chroma" | "postgres"
+    backend: str = "postgres"  # "postgres" | "chroma"
     memory_dir: str = "~/.gaia/memory"
     retention_days: int = 30
     endpoint: str | None = None  # Backend endpoint URL (ChromaDB or PostgreSQL)
@@ -54,12 +54,12 @@ class Settings:
             # Bare string: treat as backend name
             backend = mem_raw
         elif isinstance(mem_raw, dict):
-            backend = mem_raw.get("backend", "chroma")
+            backend = mem_raw.get("backend", "postgres")
         else:
             # None, int, or other non-dict → use default
-            backend = "chroma"
+            backend = "postgres"
         if backend not in ("chroma", "postgres"):
-            backend = "chroma"
+            backend = "postgres"
         return cls(
             model=d.get("model", cls.model),
             endpoint=d.get("endpoint", cls.endpoint),
@@ -110,7 +110,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "max_context_tokens": 4000,
     "memory_dir": "~/.gaia/memory",
     "memory": {
-        "backend": "chroma",  # ChromaDB HTTP server
+        "backend": "postgres",  # PostgreSQL + pgvector
         "retention_days": 30,
     },
     "system_prompt": (
