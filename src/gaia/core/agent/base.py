@@ -193,14 +193,16 @@ class Gaia:
 
         @agent.system_prompt
         def _create_system_prompt() -> str:
-            prompt = (
-                self._system_prompt + "\n\n"
-                "### User Dosier / Summary:"
-                "Below is a profile of the user, built from previous conversations.\n"
-                "Use this to personalize your responses and maintain context.\n\n"
-                + self.__user_summary
-                + "\n\n"
-            )
+            prompt = self._system_prompt
+            if self.__user_summary:
+                prompt += (
+                    "\n\n"
+                    "### User Dosier / Summary:\n"
+                    "Below is a profile of the user, built from previous conversations.\n"
+                    "Use this to personalize your responses and maintain context.\n\n"
+                    + self.__user_summary
+                    + "\n\n"
+                )
             return prompt
 
         
@@ -762,7 +764,7 @@ class Gaia:
         so the LLM is contractually required to return a valid FactResult.
 
         Before saving, checks if a similar fact already exists in semantic memory.
-        Skips if the top search result has token overlap > 75% (Jaccard similarity).
+        Skips if a near-duplicate already exists (cosine distance <= 0.15).
 
         If a new fact potentially conflicts with an existing one (e.g., "I prefer A"
         vs "I prefer B"), both are saved — the old one keeps its confidence, the new
@@ -789,7 +791,7 @@ class Gaia:
                 if await self._memory.semantic_similarity_search(
                     fact_text,
                     limit=5,
-                    distance_threshold=0.75,
+                    distance_threshold=0.15,  # duplicates measured ≤0.144, conflicts ≥0.163 (all-MiniLM-L6-v2)
                 ):  # non-empty list → truthy = duplicate found
                     skipped += 1
                     logger.info("skipping duplicate — %s", fact_text[:60])
@@ -923,7 +925,7 @@ class Gaia:
             jaccard = len(intersection) / len(union) if union else 0.0
 
             # High overlap but different content → potential conflict
-            # (Dedup handles near-identical facts at >0.75)
+            # (Dedup handles near-identical facts at cosine distance <= 0.15)
             if 0.3 < jaccard < 0.75:
                 # Content differs but topics overlap — likely a conflict
                 # (e.g., "User prefers A" vs "User prefers B")

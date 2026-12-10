@@ -307,6 +307,34 @@ class TestReconfigure:
         assert gaia_agent._Gaia__core_agent is not old_agent
 
 
+# ── Core agent system prompt closure ────────────────────────────────────
+
+
+class TestCoreAgentSystemPrompt:
+    """Tests for the _create_system_prompt closure in _make_core_agent()."""
+
+    @staticmethod
+    def _capture_prompt(agent, summary: str) -> str:
+        """Build the core agent, capture the decorated closure, call it."""
+        captured = []
+        mock_core = MagicMock()
+        # system_prompt acts as a decorator; record the function it wraps.
+        mock_core.system_prompt = lambda fn: (captured.append(fn), fn)[1]
+        agent._Gaia__user_summary = summary
+        with patch("gaia.core.agent.base.Agent", return_value=mock_core):
+            agent._make_core_agent(MagicMock())
+        return captured[0]()
+
+    def test_omits_dosier_header_when_summary_empty(self, gaia_agent):
+        """Empty summary → no dangling dosier header; non-empty → header with newline."""
+        prompt = self._capture_prompt(gaia_agent, "")
+        assert "### User Dosier" not in prompt
+
+        prompt = self._capture_prompt(gaia_agent, "User likes Python.")
+        assert "### User Dosier / Summary:\n" in prompt
+        assert "Summary:Below" not in prompt
+
+
 # ── Classification ──────────────────────────────────────────────────────
 
 
