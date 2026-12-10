@@ -14,9 +14,11 @@ Wait a few seconds for readiness, then run:
 
     uv run pytest tests/test_postgres_store_integration.py -v
 
-Set GAIA_TEST_POSTGRES_DSN to override the connection string.  The real
-sentence-transformers model is never loaded: ``generate_embedding`` is
-monkeypatched with a deterministic, fast fake (see ``_fake_embedding``).
+Set GAIA_TEST_POSTGRES_DSN to override the connection string — but do NOT
+point it at a persistent/shared database: the episodic prune test deletes
+ALL episodic rows, beyond this run's RUN_ID.  The real sentence-transformers
+model is never loaded: ``generate_embedding`` is monkeypatched with a
+deterministic, fast fake (see ``_fake_embedding``).
 """
 
 from __future__ import annotations
@@ -37,10 +39,10 @@ try:
 
     with psycopg.connect(DSN, connect_timeout=2):
         pass
-except Exception:
+except Exception as exc:
     pytest.skip(
-        "postgres not running — see tests/test_postgres_store_integration.py "
-        "docstring for how to start it",
+        f"postgres not reachable at {DSN}: {exc!r} — see "
+        "tests/test_postgres_store_integration.py docstring for how to start it",
         allow_module_level=True,
     )
 
@@ -97,7 +99,8 @@ def _parse_ts(value: str) -> datetime:
 
 
 async def test_initialize_is_idempotent():
-    """Schema creation runs cleanly on an already-initialized database."""
+    """Schema creation is safe to re-run, and re-initializing an instance
+    closes its old pool instead of leaking it."""
     monkey = pytest.MonkeyPatch()
     monkey.setattr(postgres_store, "generate_embedding", _fake_embedding)
     try:
@@ -105,6 +108,14 @@ async def test_initialize_is_idempotent():
             s = PostgresMemoryStore(DSN)
             await s.initialize()
             await s.close()
+        # Same instance initialized twice: the first pool must be closed,
+        # and the store must still function afterwards.
+        s = PostgresMemoryStore(DSN)
+        await s.initialize()
+        await s.initialize()
+        fact_id = await s.semantic_insert(f"{RUN_ID} idempotent fact", "general", 0.5, "test")
+        await s.delete_memory("semantic", fact_id)  # no fixture cleanup here — self-clean
+        await s.close()
     finally:
         monkey.undo()
 

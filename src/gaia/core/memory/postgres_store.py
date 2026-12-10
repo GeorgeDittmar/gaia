@@ -174,6 +174,8 @@ class PostgresMemoryStore(MemoryStore):
 
     async def initialize(self) -> None:
         """Connect to PostgreSQL and create schema if needed."""
+        if self._pool is not None:
+            await self.close()
         try:
             from psycopg import Connection
             from psycopg.rows import dict_row
@@ -189,6 +191,7 @@ class PostgresMemoryStore(MemoryStore):
             min_size=1,
             max_size=self._pool_size,
             timeout=10,
+            open=True,
         )
 
         # Wait for the pool to be ready
@@ -500,9 +503,14 @@ class PostgresMemoryStore(MemoryStore):
 
     async def episodic_prune(self, before_timestamp: str) -> int:
         """Remove events older than *before_timestamp*. Returns count deleted."""
+        # Naive timestamps are read by Postgres in the *server's* timezone —
+        # assume UTC so a local-time string can't over- or under-delete.
+        dt = datetime.fromisoformat(before_timestamp)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
         result = self._fetch(
             "DELETE FROM episodic WHERE timestamp < %(before)s RETURNING event_id",
-            {"before": before_timestamp},
+            {"before": dt},
         )
         return len(result)
 
