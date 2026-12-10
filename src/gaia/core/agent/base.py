@@ -181,20 +181,14 @@ class Gaia:
         self.__user_summary = self._load_user_summary()
         self.__last_summary_time: datetime | None = None
         self.__last_extracted_timestamp: str | None = last_extracted_timestamp
-        full_instructions = self._system_prompt
-        if self.__user_summary:
-            full_instructions = (
-                "USER PROFILE\n"
-                "Below is a profile of the user, built from previous conversations.\n"
-                "Use this to personalize your responses and maintain context.\n\n"
-                + self.__user_summary
-                + "\n\n"
-                + self._system_prompt
-            )
-        self.__core_agent = self._make_core_agent(model, system_prompt)
+        self.__core_agent = self._make_core_agent(model)
 
-    def _make_core_agent(self, model, system_prompt:str) -> Agent[str]:
+    def _make_core_agent(self, model) -> Agent[str]:
+        """Build the core chat agent.
 
+        The system prompt is assembled by a dynamic closure so the user
+        summary is always current at call time.
+        """
         agent = Agent(model)
 
         @agent.system_prompt
@@ -421,17 +415,7 @@ class Gaia:
                 api_key=self._api_key,
             ),
         )
-        full_instructions = self._system_prompt
-        if self.__user_summary:
-            full_instructions = (
-                "USER PROFILE\n"
-                "Below is a profile of the user, built from previous conversations.\n"
-                "Use this to personalize your responses and maintain context.\n\n"
-                + self.__user_summary
-                + "\n\n"
-                + self._system_prompt
-            )
-        self.__core_agent = Agent(model, instructions=full_instructions)
+        self.__core_agent = self._make_core_agent(model)
         self.__extraction_agent = self._make_extraction_agent()
         self.__planner_agent = self._make_planner_agent()
         self.__message_hist = []

@@ -292,6 +292,20 @@ class TestReconfigure:
         # reconfigure resets __message_hist = [] regardless of what changed
         assert gaia_agent._Gaia__message_hist == []
 
+    def test_reconfigure_rebuilds_core_agent_via_make_core_agent(self, gaia_agent):
+        """reconfigure() rebuilds the core agent through _make_core_agent."""
+        old_agent = gaia_agent._Gaia__core_agent
+        new_agent = MagicMock()
+
+        with patch.object(
+            gaia_agent, "_make_core_agent", return_value=new_agent
+        ) as mock_make:
+            gaia_agent.reconfigure(model_name="new-model")
+
+        mock_make.assert_called_once()
+        assert gaia_agent._Gaia__core_agent is new_agent
+        assert gaia_agent._Gaia__core_agent is not old_agent
+
 
 # ── Classification ──────────────────────────────────────────────────────
 
