@@ -11,7 +11,7 @@ Business logic is extracted into separate modules:
 import asyncio
 import logging
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from textual import work
@@ -465,7 +465,7 @@ class GaiaTUIApp(App):
         try:
             last_time = self.__core_agent.last_summary_time
             if last_time is None or (
-                datetime.now() - last_time
+                datetime.now(timezone.utc) - last_time
             ).total_seconds() > self._SUMMARIZE_MIN_AGE_MINUTES * 60:
                 summary = await self.__core_agent.generate_user_summary()
                 if summary:
@@ -488,7 +488,7 @@ class GaiaTUIApp(App):
         if self._memory is None:
             return
         before = (
-            datetime.now() - timedelta(days=self.settings.memory.retention_days)
+            datetime.now(timezone.utc) - timedelta(days=self.settings.memory.retention_days)
         ).isoformat()
         try:
             n = await self._memory.episodic_prune(before)

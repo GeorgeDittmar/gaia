@@ -261,8 +261,9 @@ class TestExtractFromHistory:
                 }),
             }
         ])
-        # Fact should not be deduped
-        mock_memory.semantic_similarity_search = AsyncMock(return_value=False)
+        # Fact should not be deduped, and no conflict should be detected
+        # (both checks call semantic_similarity_search; empty = no match)
+        mock_memory.semantic_similarity_search = AsyncMock(return_value=[])
 
         with (
             patch("gaia.core.agent.base.OpenAIChatModel"),
@@ -290,62 +291,9 @@ class TestExtractFromHistory:
         assert saved == 1, f"Expected 1 fact saved, got {saved}"
 
 
-class TestConflictDetectionEdgeCases:
-    """Tests for edge cases in conflict detection."""
-
-    @pytest.mark.asyncio
-    async def test_conflict_with_high_jaccard_is_not_conflict(self):
-        """Near-identical facts (Jaccard > 0.75) are deduped, not flagged as conflict."""
-        with (
-            patch("gaia.core.agent.base.OpenAIChatModel"),
-            patch("gaia.core.agent.base.OpenAIProvider"),
-            patch("gaia.core.agent.base.Agent"),
-        ):
-            from gaia.core.agent.base import Gaia
-
-            mock_memory = AsyncMock()
-            # Return a result with very similar content (would be Jaccard > 0.75)
-            mock_memory.semantic_search = AsyncMock(return_value=[
-                {
-                    "fact_id": "fact-1",
-                    "content": "User prefers Coffee over Tea",
-                    "category": "preference",
-                }
-            ])
-            agent = Gaia("You are helpful.")
-            agent._memory = mock_memory
-
-            # "User prefers Coffee over Tea" vs "User prefers Coffee"
-            # This should have high Jaccard (> 0.75) so no conflict
-            # But our mock returns the result, so we can't test the exact Jaccard threshold
-            # without a real embedding. The key test is: conflict detection runs.
-            result = await agent._detect_facts_conflict(
-                "User prefers Coffee"
-            )
-
-            # With our mock returning one result, if Jaccard is between 0.3 and 0.75,
-            # it would return a conflict. The exact threshold depends on tokenization.
-            # This test verifies the method doesn't crash.
-            assert result is None or "fact_id" in result
-
-    @pytest.mark.asyncio
-    async def test_conflict_with_empty_search_result(self):
-        """_detect_facts_conflict returns None when search returns empty."""
-        with (
-            patch("gaia.core.agent.base.OpenAIChatModel"),
-            patch("gaia.core.agent.base.OpenAIProvider"),
-            patch("gaia.core.agent.base.Agent"),
-        ):
-            from gaia.core.agent.base import Gaia
-
-            mock_memory = AsyncMock()
-            mock_memory.semantic_search = AsyncMock(return_value=[])
-            agent = Gaia("You are helpful.")
-            agent._memory = mock_memory
-
-            result = await agent._detect_facts_conflict("User likes dogs")
-
-            assert result is None
+# Conflict-detection edge cases live in tests/test_conflict_detection.py
+# (canonical home — the old mocks here targeted semantic_search, which
+# _detect_facts_conflict no longer calls).
 
 
 class TestExtractFromHistoryMalformedPayloads:

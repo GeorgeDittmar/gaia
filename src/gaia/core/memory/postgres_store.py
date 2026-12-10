@@ -34,6 +34,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from gaia.core.memory.base import MemoryStore
 from gaia.core.memory.embedding import embedding_dim, generate_embedding
 
 logger = logging.getLogger("gaia.memory")
@@ -138,7 +139,7 @@ def _embedding_vec(text: str) -> list[float]:
     return generate_embedding(text)
 
 
-class PostgresMemoryStore:
+class PostgresMemoryStore(MemoryStore):
     """PostgreSQL-backed implementation of the MemoryStore protocol.
 
     Uses pgvector for vector similarity search on semantic and episodic
