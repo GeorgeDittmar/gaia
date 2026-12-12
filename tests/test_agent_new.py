@@ -3,9 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
 from conftest import _make_mock_run_result
-
 
 # ── Fixtures ────────────────────────────────────────────────────────────
 
@@ -25,7 +23,9 @@ def gaia_agent(mock_openai_chat_model):
     )
 
     with (
-        patch("gaia.core.agent.base.OpenAIChatModel", return_value=mock_openai_chat_model),
+        patch(
+            "gaia.core.agent.base.OpenAIChatModel", return_value=mock_openai_chat_model
+        ),
         patch("gaia.core.agent.base.OpenAIProvider"),
         patch("gaia.core.agent.base.Agent", return_value=mock_core_agent),
     ):
@@ -46,7 +46,9 @@ class TestPostTurnExtract:
     async def test_saves_facts_to_semantic_memory(self, gaia_agent):
         """post_turn_extract saves extracted facts to semantic memory."""
         mock_memory = AsyncMock()
-        mock_memory.semantic_similarity_search = AsyncMock(return_value=False)
+        # Empty list = not a duplicate AND no conflict (both use
+        # semantic_similarity_search now)
+        mock_memory.semantic_similarity_search = AsyncMock(return_value=[])
         gaia_agent._memory = mock_memory
 
         # Mock the extraction agent to return a fact
@@ -60,7 +62,9 @@ class TestPostTurnExtract:
 
         with (
             patch("gaia.core.agent.base.asyncio.sleep", return_value=None),
-            patch("gaia.core.agent.base.Gaia._classify_fact", return_value="preference"),
+            patch(
+                "gaia.core.agent.base.Gaia._classify_fact", return_value="preference"
+            ),
         ):
             saved = await gaia_agent.post_turn_extract(
                 "I use Python for everything",
@@ -90,7 +94,9 @@ class TestPostTurnExtract:
 
         with (
             patch("gaia.core.agent.base.asyncio.sleep", return_value=None),
-            patch("gaia.core.agent.base.Gaia._classify_fact", return_value="preference"),
+            patch(
+                "gaia.core.agent.base.Gaia._classify_fact", return_value="preference"
+            ),
         ):
             saved = await gaia_agent.post_turn_extract(
                 "I use Python",
@@ -152,71 +158,8 @@ class TestPostTurnExtract:
         mock_memory.semantic_insert.assert_not_called()
 
 
-# ── Conflict detection ──────────────────────────────────────────────────
-
-
-class TestDetectFactsConflict:
-    """Tests for Gaia._detect_facts_conflict()."""
-
-    @pytest.mark.asyncio
-    async def test_returns_conflict_when_topic_overlap(self, gaia_agent):
-        """_detect_facts_conflict returns existing fact when topics overlap."""
-        mock_memory = AsyncMock()
-        # Use similar but not identical topics to trigger 0.3-0.75 Jaccard
-        mock_memory.semantic_search = AsyncMock(return_value=[
-            {
-                "fact_id": "existing-123",
-                "content": "User prefers TypeScript over JavaScript",
-                "category": "preference",
-                "confidence": 0.8,
-            }
-        ])
-        gaia_agent._memory = mock_memory
-
-        result = await gaia_agent._detect_facts_conflict(
-            "User prefers Java over TypeScript"
-        )
-
-        assert result is not None
-        assert result["fact_id"] == "existing-123"
-        assert 0.3 < result["jaccard"] < 0.75, (
-            f"Jaccard {result['jaccard']:.2f} outside expected conflict range"
-        )
-
-    @pytest.mark.asyncio
-    async def test_returns_none_when_no_overlap(self, gaia_agent):
-        """_detect_facts_conflict returns None when topics don't overlap."""
-        mock_memory = AsyncMock()
-        mock_memory.semantic_search = AsyncMock(return_value=[])
-        gaia_agent._memory = mock_memory
-
-        result = await gaia_agent._detect_facts_conflict(
-            "User enjoys hiking on weekends"
-        )
-
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_returns_none_when_no_memory(self, gaia_agent):
-        """_detect_facts_conflict returns None when _memory is None."""
-        gaia_agent._memory = None
-
-        result = await gaia_agent._detect_facts_conflict(
-            "some fact"
-        )
-
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_returns_none_for_very_short_facts(self, gaia_agent):
-        """_detect_facts_conflict returns None for facts with fewer than 3 tokens."""
-        mock_memory = AsyncMock()
-        mock_memory.semantic_search = AsyncMock(return_value=[])
-        gaia_agent._memory = mock_memory
-
-        result = await gaia_agent._detect_facts_conflict("foo bar")
-
-        assert result is None
+# Conflict detection tests live in tests/test_conflict_detection.py
+# (canonical home — kept in one place to avoid stale duplicates).
 
 
 class TestPostTurnExtractConflict:
@@ -226,16 +169,20 @@ class TestPostTurnExtractConflict:
     async def test_saves_conflicting_facts_with_prefix(self, gaia_agent):
         """Conflicting facts are saved with [CONFLICT] prefix and confidence 0.5."""
         mock_memory = AsyncMock()
-        # First call: conflict detected
-        # Second call: not a duplicate (different content)
-        mock_memory.semantic_similarity_search = AsyncMock(return_value=False)
-        mock_memory.semantic_search = AsyncMock(return_value=[
-            {
-                "fact_id": "fact-1",
-                "content": "User prefers Coffee",
-                "category": "preference",
-            }
-        ])
+        # First call: dedup check → empty (not a duplicate).
+        # Second call: conflict detection → one overlapping fact.
+        mock_memory.semantic_similarity_search = AsyncMock(
+            side_effect=[
+                [],
+                [
+                    {
+                        "fact_id": "fact-1",
+                        "content": "User prefers Coffee",
+                        "category": "preference",
+                    }
+                ],
+            ]
+        )
         gaia_agent._memory = mock_memory
 
         mock_extraction_agent = MagicMock()
@@ -248,9 +195,11 @@ class TestPostTurnExtractConflict:
 
         with (
             patch("gaia.core.agent.base.asyncio.sleep", return_value=None),
-            patch("gaia.core.agent.base.Gaia._classify_fact", return_value="preference"),
+            patch(
+                "gaia.core.agent.base.Gaia._classify_fact", return_value="preference"
+            ),
         ):
-            saved = await gaia_agent.post_turn_extract(
+            await gaia_agent.post_turn_extract(
                 "I switched from Coffee to Tea",
                 "Got it, Tea it is.",
             )
@@ -350,6 +299,48 @@ class TestReconfigure:
 
         # reconfigure resets __message_hist = [] regardless of what changed
         assert gaia_agent._Gaia__message_hist == []
+
+    def test_reconfigure_rebuilds_core_agent_via_make_core_agent(self, gaia_agent):
+        """reconfigure() rebuilds the core agent through _make_core_agent."""
+        old_agent = gaia_agent._Gaia__core_agent
+        new_agent = MagicMock()
+
+        with patch.object(
+            gaia_agent, "_make_core_agent", return_value=new_agent
+        ) as mock_make:
+            gaia_agent.reconfigure(model_name="new-model")
+
+        mock_make.assert_called_once()
+        assert gaia_agent._Gaia__core_agent is new_agent
+        assert gaia_agent._Gaia__core_agent is not old_agent
+
+
+# ── Core agent system prompt closure ────────────────────────────────────
+
+
+class TestCoreAgentSystemPrompt:
+    """Tests for the _create_system_prompt closure in _make_core_agent()."""
+
+    @staticmethod
+    def _capture_prompt(agent, summary: str) -> str:
+        """Build the core agent, capture the decorated closure, call it."""
+        captured = []
+        mock_core = MagicMock()
+        # system_prompt acts as a decorator; record the function it wraps.
+        mock_core.system_prompt = lambda fn: (captured.append(fn), fn)[1]
+        agent._Gaia__user_summary = summary
+        with patch("gaia.core.agent.base.Agent", return_value=mock_core):
+            agent._make_core_agent(MagicMock())
+        return captured[0]()
+
+    def test_omits_dosier_header_when_summary_empty(self, gaia_agent):
+        """Empty summary → no dangling dosier header; non-empty → header with newline."""
+        prompt = self._capture_prompt(gaia_agent, "")
+        assert "### User Dosier" not in prompt
+
+        prompt = self._capture_prompt(gaia_agent, "User likes Python.")
+        assert "### User Dosier / Summary:\n" in prompt
+        assert "Summary:Below" not in prompt
 
 
 # ── Classification ──────────────────────────────────────────────────────

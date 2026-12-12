@@ -1,0 +1,85 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (no database)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run unit tests
+        # tests/test_postgres_store_integration.py auto-skips without a DSN
+        run: uv run pytest -q
+
+  integration:
+    name: Integration tests (pgvector)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        ports:
+          - 5432:5432
+        env:
+          POSTGRES_USER: gaia
+          POSTGRES_PASSWORD: gaia
+          POSTGRES_DB: gaia
+        options: >-
+          --health-cmd "pg_isready -U gaia -d gaia"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # Belt-and-braces: don't race the service container's startup.
+      - name: Wait for Postgres
+        run: |
+          for i in $(seq 1 30); do
+            if uv run python -c "import psycopg; psycopg.connect('postgresql://gaia:gaia@localhost:5432/gaia').close()"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Postgres never became ready" >&2
+          exit 1
+
+      - name: Run integration tests
+        # DSN enables the pgvector-backed tests; the container is ephemeral,
+        # so the suite's destructive prune is fine.
+        env:
+          GAIA_TEST_POSTGRES_DSN: postgresql://gaia:gaia@localhost:5432/gaia
+        run: uv run pytest tests/test_postgres_store_integration.py -v

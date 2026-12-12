@@ -44,6 +44,7 @@ def settings_path(tmp_path: Path) -> Generator[Path, None, None]:
 
     # Monkey-patch SETTINGS_FILE used by config.py
     import gaia.config as config_mod
+
     config_mod.SETTINGS_FILE = settings_path
 
     yield settings_path

@@ -1,9 +1,8 @@
 """Tests for the Gaia core agent (src/gaia/core/agent/base.py)."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
-
 from conftest import _make_mock_run_result
 
 
@@ -25,7 +24,9 @@ def gaia_agent(mock_openai_chat_model):
     mock_agent.run_stream = MagicMock(return_value=mock_cm)
 
     with (
-        patch("gaia.core.agent.base.OpenAIChatModel", return_value=mock_openai_chat_model),
+        patch(
+            "gaia.core.agent.base.OpenAIChatModel", return_value=mock_openai_chat_model
+        ),
         patch("gaia.core.agent.base.OpenAIProvider"),
         patch("gaia.core.agent.base.Agent", return_value=mock_agent),
     ):
@@ -42,11 +43,15 @@ class TestGaiaInit:
     def test_creates_agent_with_model(self, mock_openai_chat_model):
         """Gaia.__init__ creates an Agent instance."""
         with (
-            patch("gaia.core.agent.base.OpenAIChatModel", return_value=mock_openai_chat_model),
+            patch(
+                "gaia.core.agent.base.OpenAIChatModel",
+                return_value=mock_openai_chat_model,
+            ),
             patch("gaia.core.agent.base.OpenAIProvider"),
             patch("gaia.core.agent.base.Agent") as mock_agent_cls,
         ):
             from gaia.core.agent.base import Gaia
+
             Gaia("You are a helpful assistant.")
 
         # Core agent + extraction agent = 2 calls (at least 1 required)
@@ -73,6 +78,7 @@ class TestGaiaAinteract:
         mock_agent.run_stream = MagicMock(return_value=mock_cm)
 
         from gaia.core.agent.base import Gaia
+
         with (
             patch("gaia.core.agent.base.OpenAIChatModel"),
             patch("gaia.core.agent.base.OpenAIProvider"),
@@ -99,6 +105,7 @@ class TestGaiaAinteract:
     async def test_is_async_generator(self):
         """ainteract returns an async generator (not a list)."""
         from gaia.core.agent.base import Gaia
+
         with (
             patch("gaia.core.agent.base.OpenAIChatModel"),
             patch("gaia.core.agent.base.OpenAIProvider"),

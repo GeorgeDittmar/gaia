@@ -41,7 +41,9 @@ class MemoryStore(ABC):
         """Insert a semantic fact. Returns the new fact ID."""
 
     @abstractmethod
-    async def semantic_update(self, fact_id: str, new_content: str, new_confidence: float) -> None:
+    async def semantic_update(
+        self, fact_id: str, new_content: str, new_confidence: float
+    ) -> None:
         """Update a fact's content and confidence."""
 
     @abstractmethod
@@ -54,13 +56,17 @@ class MemoryStore(ABC):
 
     @abstractmethod
     async def semantic_similarity_search(
-        self, query: str, limit: int = 5, distance_threshold: float = 0.8
-    ) -> bool:
-        """Check if any fact is similar to *query*.
+        self, query: str, limit: int = 5, distance_threshold: float = 0.3
+    ) -> list[dict]:
+        """Find facts semantically similar to *query*.
 
-        Returns True if a fact with similarity >= threshold exists.
-        ChromaDB uses cosine similarity on embeddings; flat-file stores
-        fall back to Jaccard token overlap.
+        Returns a list of matching fact dicts (empty if none), sorted
+        by similarity.  Each dict contains ``fact_id``, ``content``,
+        ``distance``, and other fields from the store.  Backends may
+        return a subset of these fields.
+
+        ``distance_threshold`` is used to filter results — only facts
+        with cosine distance <= threshold are included.
         """
 
     # ── Episodic memory ──────────────────────────────────────────
@@ -113,7 +119,9 @@ class MemoryStore(ABC):
         """Retrieve a procedure by ID, or ``None``."""
 
     @abstractmethod
-    async def procedure_search(self, query: str, category: str | None = None) -> list[dict]:
+    async def procedure_search(
+        self, query: str, category: str | None = None
+    ) -> list[dict]:
         """Search procedures by full-text query."""
 
     # ── Audit log ────────────────────────────────────────────────

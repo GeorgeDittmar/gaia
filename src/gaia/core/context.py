@@ -61,8 +61,7 @@ class ContextWindow:
     def should_rollup(self) -> bool:
         """Return True if the window has exceeded its budget and has enough turns."""
         return (
-            self._tokens > self._max_tokens
-            and self._turn_count >= self._min_age_turns
+            self._tokens > self._max_tokens and self._turn_count >= self._min_age_turns
         )
 
     def remove(self, messages: list[dict]) -> None:
@@ -70,10 +69,8 @@ class ContextWindow:
         for msg in messages:
             self._tokens -= estimate_tokens(json.dumps(msg))
             self._turn_count -= 1
-        if self._turn_count < 0:
-            self._turn_count = 0
-        if self._tokens < 0:
-            self._tokens = 0
+        self._turn_count = max(self._turn_count, 0)
+        self._tokens = max(self._tokens, 0)
 
     def sync(self, messages: list[dict]) -> None:
         """Reset token estimate and turn count based on the full message list."""

@@ -1,0 +1,35 @@
+# ChromaDB-only compose stack
+# Memory backend: chroma
+
+services:
+  chroma:
+    build:
+      context: .
+      dockerfile: Dockerfile.chroma
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma-data:/chroma/chroma
+
+  # ── G.A.I.A. TUI application ────────────────────────────────────
+  gaia:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      - LLM_ENDPOINT=${LLM_ENDPOINT:-http://host.docker.internal:11434}
+      - CHROMA_HOST=chroma
+      - CHROMA_PORT=8000
+      - GAIA_HOME=/home/gaia/data
+    volumes:
+      - gaia-data:/home/gaia/data
+    stdin_open: true
+    tty: true
+
+volumes:
+  chroma-data:
+    driver: local
+  gaia-data:
+    driver: local

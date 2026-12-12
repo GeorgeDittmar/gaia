@@ -3,7 +3,14 @@
 import json
 from pathlib import Path
 
-from gaia.config import DEFAULT_SETTINGS, MemoryConfig, Settings, load_config, save_config
+from gaia.config import (
+    DEFAULT_SETTINGS,
+    MemoryConfig,
+    Settings,
+    load_config,
+    normalize_llm_endpoint,
+    save_config,
+)
 
 
 class TestSettingsFileLocation:
@@ -12,6 +19,7 @@ class TestSettingsFileLocation:
     def test_settings_file_resides_in_home_gaia_dir(self) -> None:
         """SETTINGS_FILE is under ~/.gaia/, not relative to CWD."""
         from gaia.config import SETTINGS_DIR, SETTINGS_FILE
+
         assert SETTINGS_FILE.parent == SETTINGS_DIR
         assert "settings.json" in SETTINGS_FILE.name
 
@@ -30,6 +38,7 @@ class TestSaveConfig:
 
         # Patch SETTINGS_FILE so we write to our temp file
         import gaia.config as config_mod
+
         original = config_mod.SETTINGS_FILE
         config_mod.SETTINGS_FILE = settings_file
 
@@ -49,6 +58,7 @@ class TestSaveConfig:
         """save_config preserves all Settings fields through to_dict."""
         settings_file = tmp_path / "settings.json"
         import gaia.config as config_mod
+
         original = config_mod.SETTINGS_FILE
         config_mod.SETTINGS_FILE = settings_file
 
@@ -128,9 +138,7 @@ class TestLoadConfig:
         assert result.endpoint == DEFAULT_SETTINGS["endpoint"]
         assert result.encrypted is DEFAULT_SETTINGS["encrypted"]
 
-    def test_returns_defaults_on_corrupt_file(
-        self, settings_path: Path
-    ) -> None:
+    def test_returns_defaults_on_corrupt_file(self, settings_path: Path) -> None:
         """load_config returns defaults when the file is corrupt JSON."""
         with open(settings_path, "w", encoding="utf-8") as f:
             f.write("{ this is not valid json }}}}")
@@ -140,6 +148,53 @@ class TestLoadConfig:
         assert isinstance(result, Settings)
         assert result.model == DEFAULT_SETTINGS["model"]
         assert result.endpoint == DEFAULT_SETTINGS["endpoint"]
+
+
+class TestNormalizeLlmEndpoint:
+    """Tests for normalize_llm_endpoint()."""
+
+    def test_appends_v1_when_no_path(self) -> None:
+        """Bare host:port gets /v1 appended."""
+        assert (
+            normalize_llm_endpoint("http://127.0.0.1:8080")
+            == "http://127.0.0.1:8080/v1"
+        )
+
+    def test_appends_v1_when_trailing_slash(self) -> None:
+        """Trailing slash is replaced, not doubled."""
+        assert (
+            normalize_llm_endpoint("http://127.0.0.1:8080/")
+            == "http://127.0.0.1:8080/v1"
+        )
+
+    def test_leaves_v1_unchanged(self) -> None:
+        """Endpoint already ending in /v1 is returned as-is."""
+        assert normalize_llm_endpoint("http://x:1/v1") == "http://x:1/v1"
+
+    def test_leaves_custom_path_unchanged(self) -> None:
+        """Any non-empty path other than / is preserved (e.g. proxied servers)."""
+        assert (
+            normalize_llm_endpoint("http://proxy.local/openai")
+            == "http://proxy.local/openai"
+        )
+
+
+class TestGaiaEndpointNormalization:
+    """Gaia normalizes the endpoint at construction."""
+
+    def test_gaia_appends_v1_to_endpoint(self) -> None:
+        """Gaia(endpoint='http://x:1') stores _endpoint with /v1."""
+        from unittest.mock import patch
+
+        with (
+            patch("gaia.core.agent.base.OpenAIChatModel"),
+            patch("gaia.core.agent.base.OpenAIProvider"),
+            patch("gaia.core.agent.base.Agent"),
+        ):
+            from gaia.core.agent.base import Gaia
+
+            gaia = Gaia("You are helpful.", endpoint="http://x:1")
+            assert gaia._endpoint == "http://x:1/v1"
 
 
 class TestMemoryConfig:

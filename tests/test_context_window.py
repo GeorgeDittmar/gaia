@@ -2,12 +2,10 @@
 
 import json
 
-import pytest
-
 from gaia.core.context import ContextWindow, estimate_tokens
 
-
 # ── estimate_tokens ──────────────────────────────────────────────────
+
 
 class TestEstimateTokens:
     """Tests for the _estimate_tokens helper."""
@@ -18,8 +16,10 @@ class TestEstimateTokens:
 
     def test_estimates_proportionally(self):
         """Token estimate scales with text length."""
-        short = "Hello world"           # 11 chars → 2 tokens
-        long = "Hello world, this is a test with more characters"  # 51 chars → 12 tokens
+        short = "Hello world"  # 11 chars → 2 tokens
+        long = (
+            "Hello world, this is a test with more characters"  # 51 chars → 12 tokens
+        )
         assert estimate_tokens(short) < estimate_tokens(long)
 
     def test_specific_length(self):
@@ -28,6 +28,7 @@ class TestEstimateTokens:
 
 
 # ── ContextWindow budget ─────────────────────────────────────────────
+
 
 class TestContextWindowBudget:
     """Tests for budget tracking and rollup triggering."""
@@ -66,6 +67,7 @@ class TestContextWindowBudget:
 
 # ── ContextWindow rollup helpers ─────────────────────────────────────
 
+
 class TestContextWindowRollup:
     """Tests for oldest_half and should_rollup interaction."""
 
@@ -103,6 +105,7 @@ class TestContextWindowRollup:
 
 # ── Integration ──────────────────────────────────────────────────────
 
+
 class TestContextWindowIntegration:
     """Integration: context window triggers rollup after enough turns."""
 
@@ -133,7 +136,9 @@ class TestContextWindowIntegration:
         before = cw._tokens
         cw.remove([{"role": "user", "content": "A" * 100}])
         # Tokens should have decreased by roughly 25 (100 // 4)
-        assert cw._tokens == before - estimate_tokens(json.dumps({"role": "user", "content": "A" * 100}))
+        assert cw._tokens == before - estimate_tokens(
+            json.dumps({"role": "user", "content": "A" * 100})
+        )
 
     def test_remove_does_not_underflow(self):
         """remove() clamps tokens and turn_count to zero."""
@@ -146,10 +151,12 @@ class TestContextWindowIntegration:
         """remove() does not go negative when removing more than added."""
         cw = ContextWindow()
         cw.add({"role": "user", "content": "short"})
-        cw.remove([
-            {"role": "user", "content": "a" * 1000},
-            {"role": "assistant", "content": "b" * 1000},
-        ])
+        cw.remove(
+            [
+                {"role": "user", "content": "a" * 1000},
+                {"role": "assistant", "content": "b" * 1000},
+            ]
+        )
         assert cw.turn_count == 0
         assert cw._tokens == 0
 
@@ -164,4 +171,6 @@ class TestContextWindowIntegration:
         assert cw.turn_count == 1
         assert cw._tokens != before_tokens  # fully rebuilt from scratch
         # The new estimate should match one short message
-        assert cw._tokens == estimate_tokens(json.dumps({"role": "system", "content": "hello"}))
+        assert cw._tokens == estimate_tokens(
+            json.dumps({"role": "system", "content": "hello"})
+        )

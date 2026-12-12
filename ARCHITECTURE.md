@@ -272,8 +272,9 @@ The store is created in `__init__` and initialized on `on_mount()` via
 ```python
 @dataclass(frozen=True)
 class MemoryConfig:
-    backend: str = "file"        # "file" or "chroma"
+    backend: str = "file"  # "file" or "chroma"
     memory_dir: str = "~/.gaia/memory"
+
 
 @dataclass(frozen=True)
 class Settings:

@@ -171,10 +171,12 @@ SETTINGS_FILE = Path("settings.json")  # DUPLICATE
 ```python
 from dataclasses import dataclass, field
 
+
 @dataclass(frozen=True)
 class MemoryConfig:
-    backend: str = "file"        # "file" or "chroma"
+    backend: str = "file"  # "file" or "chroma"
     memory_dir: str = "~/.gaia/memory"
+
 
 @dataclass(frozen=True)
 class Settings:

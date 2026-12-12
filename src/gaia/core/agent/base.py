@@ -12,8 +12,7 @@ import logging
 import re
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import datetime
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field
@@ -24,54 +23,89 @@ from pydantic_ai.providers.openai import OpenAIProvider
 if TYPE_CHECKING:
     from gaia.core.memory.base import MemoryStore
 
-from gaia.core.context import ContextWindow, _DEFAULT_MAX_TOKENS, _DEFAULT_MIN_AGE_TURNS
+from gaia.config import SETTINGS_DIR, normalize_llm_endpoint
+from gaia.core.context import _DEFAULT_MAX_TOKENS, _DEFAULT_MIN_AGE_TURNS, ContextWindow
+
+
+def _msg_role_content(msg) -> tuple[str, str]:
+    """Extract (role, content) from a message that may be a dict or pydantic-ai dataclass."""
+    if isinstance(msg, dict):
+        return msg.get("role", "unknown"), msg.get("content", "")
+
+    # pydantic-ai ModelRequest/ModelResponse: has .parts
+    parts = getattr(msg, "parts", None)
+    if parts is None:
+        return "unknown", ""
+
+    # Build role and content from parts
+    role = parts[0].part_kind if parts else "unknown"
+    # Collect text content from all parts
+    content_parts = []
+    for p in parts:
+        # TextPart, UserPromptPart, SystemPromptPart all have .content
+        if hasattr(p, "content") and isinstance(p.content, str):
+            content_parts.append(p.content)
+    return role, " ".join(content_parts)
+
 
 # Auto-classification keywords for extracted facts
-_PREFERENCE_KEYWORDS = frozenset([
-    "name", "location", "lives", "born", "from", "job", "role",
-    "title", "prefers", "likes", "hates", "dislikes", "city",
-    "state", "country", "age", "gender", "pronoun", "email",
-])
-_PROJECT_KEYWORDS = frozenset([
-    "project", "repo", "code", "bug", "feature", "task",
-    "working on", "building", "coding", "pr", "debug", "issue",
-    "github", "gitlab", "branch", "deploy", "pipeline", "ci",
-    "cd", "docker", "kubernetes", "infra", "infrastructure",
-])
+_PREFERENCE_KEYWORDS = frozenset(
+    [
+        "name",
+        "location",
+        "lives",
+        "born",
+        "from",
+        "job",
+        "role",
+        "title",
+        "prefers",
+        "likes",
+        "hates",
+        "dislikes",
+        "city",
+        "state",
+        "country",
+        "age",
+        "gender",
+        "pronoun",
+        "email",
+    ]
+)
+_PROJECT_KEYWORDS = frozenset(
+    [
+        "project",
+        "repo",
+        "code",
+        "bug",
+        "feature",
+        "task",
+        "working on",
+        "building",
+        "coding",
+        "pr",
+        "debug",
+        "issue",
+        "github",
+        "gitlab",
+        "branch",
+        "deploy",
+        "pipeline",
+        "ci",
+        "cd",
+        "docker",
+        "kubernetes",
+        "infra",
+        "infrastructure",
+    ]
+)
 
 logger = logging.getLogger("gaia.extract")
 
-_USER_SUMMARY_PATH = Path.home() / ".gaia" / "user_summary.md"
+_USER_SUMMARY_PATH = SETTINGS_DIR / "user_summary.md"
 
 
-def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
-    """Split markdown text into frontmatter dict and body.
-
-    Returns (metadata_dict, body_string). If no frontmatter found,
-    returns ({}, full_text).
-    """
-    body = text
-    metadata: dict[str, str] = {}
-
-    if text.startswith("---"):
-        end_marker = text.find("---", 3)
-        if end_marker != -1:
-            fm_lines = text[3:end_marker].strip().splitlines()
-            for line in fm_lines:
-                if ":" in line:
-                    key, _, value = line.partition(":")
-                    metadata[key.strip()] = value.strip().strip('"')
-            body = text[end_marker + 3:].lstrip("\n")
-
-    return metadata, body
-
-
-def _build_frontmatter(metadata: dict[str, str]) -> str:
-    """Build a YAML frontmatter block surrounded by --- markers."""
-    lines = []
-    for key, value in metadata.items():
-        lines.append(f"{key}: {value}")
-    return "---\n" + "\n".join(lines) + "\n---"
+from gaia.core.memory.frontmatter import build_frontmatter, parse_frontmatter
 
 
 def _generate_conversation_id() -> str:
@@ -81,8 +115,10 @@ def _generate_conversation_id() -> str:
 
 # ── Structured output types ──────────────────────────────────────────
 
+
 class FactEntry(BaseModel):
     """A single fact extracted from conversation context."""
+
     text: str = Field(description="The fact as a complete declarative sentence")
     confidence: float = Field(
         default=0.8,
@@ -94,6 +130,7 @@ class FactEntry(BaseModel):
 
 class FactResult(BaseModel):
     """Structured LLM result: a list of extracted facts."""
+
     facts: list[FactEntry]
 
 
@@ -134,6 +171,7 @@ class PlannerResult(BaseModel):
 
 # ── Extraction agent (reusable, structured output) ─────────────────
 
+
 class Gaia:
     """Memory-aware agent harness.
 
@@ -160,16 +198,17 @@ class Gaia:
         api_key: str = "not-needed",
         memory: MemoryStore | None = None,
         max_context_tokens: int = _DEFAULT_MAX_TOKENS,
+        last_extracted_timestamp: str | None = None,
     ) -> None:
         self._system_prompt = system_prompt
         self._model_name = model_name
-        self._endpoint = endpoint
+        self._endpoint = normalize_llm_endpoint(endpoint)
         self._api_key = api_key
 
         model = OpenAIChatModel(
             model_name,
             provider=OpenAIProvider(
-                base_url=endpoint,
+                base_url=self._endpoint,
                 api_key=api_key,
             ),
         )
@@ -184,17 +223,32 @@ class Gaia:
         self.__planner_agent = self._make_planner_agent()
         self.__user_summary = self._load_user_summary()
         self.__last_summary_time: datetime | None = None
-        full_instructions = self._system_prompt
-        if self.__user_summary:
-            full_instructions = (
-                "USER PROFILE\n"
-                "Below is a profile of the user, built from previous conversations.\n"
-                "Use this to personalize your responses and maintain context.\n\n"
-                + self.__user_summary
-                + "\n\n"
-                + self._system_prompt
-            )
-        self.__core_agent = Agent(model, instructions=full_instructions)
+        self.__last_extracted_timestamp: str | None = last_extracted_timestamp
+        self.__core_agent = self._make_core_agent(model)
+
+    def _make_core_agent(self, model) -> Agent[str]:
+        """Build the core chat agent.
+
+        The system prompt is assembled by a dynamic closure so the user
+        summary is always current at call time.
+        """
+        agent = Agent(model)
+
+        @agent.system_prompt
+        def _create_system_prompt() -> str:
+            prompt = self._system_prompt
+            if self.__user_summary:
+                prompt += (
+                    "\n\n"
+                    "### User Dosier / Summary:\n"
+                    "Below is a profile of the user, built from previous conversations.\n"
+                    "Use this to personalize your responses and maintain context.\n\n"
+                    + self.__user_summary
+                    + "\n\n"
+                )
+            return prompt
+
+        return agent
 
     def _make_planner_agent(self) -> Agent[PlannerResult]:
         """Build a lightweight planning agent with structured output.
@@ -281,22 +335,35 @@ class Gaia:
         return Agent(
             model,
             instructions=(
-                "You are a memory synthesis assistant. Given extracted facts "
-                "and planner observations, produce a concise, well-structured "
-                "user summary in markdown.\n\n"
-                "Produce a structured user summary in markdown with these sections:\n\n"
-                "# User Summary\n\n"
-                "## Identity\n"
-                "- **Name:** <name or \"(unknown)\">\n"
-                "- **Location:** <location or \"(unknown)\">\n\n"
-                "## Preferences\n"
-                "- <each preference as a bullet>\n\n"
-                "## Active Projects\n"
-                "- <each project as a bullet>\n\n"
-                "## Context\n"
-                "- <recent interaction context>\n\n"
+                "You are a memory synthesis assistant. Given extracted facts, "
+                "planner notes, and recent conversation excerpts, produce a "
+                "concise, well-structured user summary in markdown.\n\n"
+                "Use the following section structure as a guide, but adapt to "
+                "what data is actually available. Only include sections that "
+                "have content — omit empty ones.\n\n"
+                "  # User Summary\n\n"
+                "  ## Identity (if known)\n"
+                "  - Name, location, role, etc.\n\n"
+                "  ## Preferences\n"
+                "  - Things the user likes, dislikes, or has stated as "
+                "important\n\n"
+                "  ## Active Projects\n"
+                "  - Ongoing work, tech stack, current challenges\n\n"
+                "  ## Context\n"
+                "  - Recent conversation topics, decisions made, open questions\n\n"
+                "Rules:\n"
+                "  - Be concise — this is a quick-reference summary\n"
+                "  - Use bullet points where appropriate\n"
+                "  - Only include facts from the provided data, do not invent\n"
+                "    information\n"
+                "  - If an existing summary was provided, update it with new "
+                "information rather than starting over\n"
+                "  - If no data is available, return just the header:\n"
+                "    # User Summary\n\n"
+                "    No data yet.\n"
                 "---\n"
-                "*Auto-generated by G.A.I.A. — updated periodically as new information is learned.*"
+                f"*Auto-generated by G.A.I.A. — updated periodically as new information is learned.*\n"
+                f"Summary Data as of {datetime.now(UTC).isoformat()}"
             ),
         )
 
@@ -333,7 +400,7 @@ class Gaia:
         try:
             if _USER_SUMMARY_PATH.exists():
                 content = _USER_SUMMARY_PATH.read_text(encoding="utf-8")
-                _, body = _parse_frontmatter(content)
+                _, body = parse_frontmatter(content)
                 return body.strip()
         except Exception:
             logger.exception("failed to load user summary")
@@ -345,17 +412,15 @@ class Gaia:
         """Persist the summary markdown to disk with frontmatter metadata."""
         try:
             _USER_SUMMARY_PATH.parent.mkdir(parents=True, exist_ok=True)
-            now = datetime.now().isoformat(timespec="seconds")
+            now = datetime.now(UTC).isoformat(timespec="seconds")
             metadata = {
                 "version": "1",
                 "last_updated": now,
                 "facts_count": str(facts_count),
                 "conversation_count": str(conversation_count),
             }
-            frontmatter = _build_frontmatter(metadata)
-            _USER_SUMMARY_PATH.write_text(
-                frontmatter + text, encoding="utf-8"
-            )
+            frontmatter = build_frontmatter(metadata)
+            _USER_SUMMARY_PATH.write_text(frontmatter + text, encoding="utf-8")
         except Exception:
             logger.exception("failed to save user summary")
 
@@ -379,7 +444,7 @@ class Gaia:
         if model_name:
             self._model_name = model_name
         if endpoint:
-            self._endpoint = endpoint
+            self._endpoint = normalize_llm_endpoint(endpoint)
         if api_key:
             self._api_key = api_key
         if system_prompt:
@@ -392,17 +457,7 @@ class Gaia:
                 api_key=self._api_key,
             ),
         )
-        full_instructions = self._system_prompt
-        if self.__user_summary:
-            full_instructions = (
-                "USER PROFILE\n"
-                "Below is a profile of the user, built from previous conversations.\n"
-                "Use this to personalize your responses and maintain context.\n\n"
-                + self.__user_summary
-                + "\n\n"
-                + self._system_prompt
-            )
-        self.__core_agent = Agent(model, instructions=full_instructions)
+        self.__core_agent = self._make_core_agent(model)
         self.__extraction_agent = self._make_extraction_agent()
         self.__planner_agent = self._make_planner_agent()
         self.__message_hist = []
@@ -414,6 +469,20 @@ class Gaia:
     def get_user_summary(self) -> str:
         """Return the currently loaded user summary text."""
         return self.__user_summary
+
+    @property
+    def last_extracted_timestamp(self) -> str | None:
+        """Return the cutoff timestamp for the next extraction."""
+        return self.__last_extracted_timestamp
+
+    def set_last_extracted_timestamp(self, ts: str | None) -> None:
+        """Update the cutoff timestamp for the next extraction."""
+        self.__last_extracted_timestamp = ts
+
+    @property
+    def last_summary_time(self) -> datetime | None:
+        """Return the time the user summary was last generated."""
+        return self.__last_summary_time
 
     async def generate_user_summary(self) -> str:
         """Generate a user summary from accumulated conversation data.
@@ -429,11 +498,15 @@ class Gaia:
         if self._memory is None:
             return ""
 
-        # Gather episodic data — recent planner notes
+        now = datetime.now(UTC)
+        day_ago = (now - timedelta(days=1)).isoformat()
+
+        # Gather episodic data — recent planner notes (last 24h)
         planner_notes: list[str] = []
         try:
             notes_results = await self._memory.episodic_search(
-                query="planner note observation",
+                event_types=["planner_note"],
+                time_range=(day_ago, now.isoformat()),
                 limit=20,
             )
             for note in notes_results:
@@ -463,13 +536,12 @@ class Gaia:
         except Exception:
             logger.exception("failed to query semantic facts")
 
-        # Gather recent episodic events — raw conversation turns
-        # This is the fallback when planner notes / extracted facts are empty
+        # Gather recent episodic events — raw conversation turns (last 24h)
         episodic_events: list[str] = []
         try:
             events = await self._memory.episodic_search(
-                query="conversation turn",
                 event_types=["conversation_turn"],
+                time_range=(day_ago, now.isoformat()),
                 limit=30,
             )
             for evt in events:
@@ -510,7 +582,7 @@ class Gaia:
         input_text = "\n".join(input_parts)
 
         # Pass existing summary for incremental update
-        if hasattr(self, "_Gaia__user_summary") and self._Gaia__user_summary:
+        if self.__user_summary:
             input_text += (
                 "\n\nEXISTING SUMMARY (update, don't start from scratch):\n"
                 + self.__user_summary
@@ -524,16 +596,21 @@ class Gaia:
         new_text = result.output.strip()
 
         # Save to disk
-        self._save_user_summary(new_text, facts_count=len(semantic_facts),
-                                conversation_count=len(planner_notes))
+        self._save_user_summary(
+            new_text,
+            facts_count=len(semantic_facts),
+            conversation_count=len(planner_notes),
+        )
 
         # Update in-memory summary
         self.__user_summary = new_text
-        self.__last_summary_time = datetime.now()
+        self.__last_summary_time = datetime.now(UTC)
 
         logger.info(
             "user summary generated (%d chars, %d facts, %d notes, %d events)",
-            len(new_text), len(semantic_facts), len(planner_notes),
+            len(new_text),
+            len(semantic_facts),
+            len(planner_notes),
             len(episodic_events),
         )
         return new_text
@@ -556,13 +633,14 @@ class Gaia:
         # 1. Planner — decide whether to retrieve from memory
         context_blocks: list[str] = []
         planner_note: str = ""
+        now = datetime.now(UTC)
+        day_ago = (now - timedelta(days=1)).isoformat()
         if self._memory is not None and self.__message_hist:
             try:
                 recent = self.__message_hist[-10:]
                 history_text = ""
                 for msg in recent:
-                    role = msg.get("role", "unknown")
-                    content = msg.get("content", "")
+                    role, content = _msg_role_content(msg)
                     history_text += f"{role}: {content[:200]}\n"
 
                 planner_input = (
@@ -584,7 +662,12 @@ class Gaia:
                                     context_blocks.append(f"[fact] {content}")
 
                         if source in ("episodic", "both"):
-                            events = await self._memory.episodic_search(query, limit=5)
+                            events = await self._memory.episodic_search(
+                                query=query,
+                                event_types=["conversation_turn"],
+                                time_range=(day_ago, now.isoformat()),
+                                limit=5,
+                            )
                             for evt in events:
                                 payload_raw = evt.get("payload", "{}")
                                 if isinstance(payload_raw, str):
@@ -601,7 +684,9 @@ class Gaia:
                                     )
                                     context_blocks.append(summary)
                                 elif user_prompt:
-                                    context_blocks.append(f"[conversation] You: {user_prompt[:200]}")
+                                    context_blocks.append(
+                                        f"[conversation] You: {user_prompt[:200]}"
+                                    )
 
                     # Deduplicate by content
                     seen = set()
@@ -614,16 +699,12 @@ class Gaia:
 
                 planner_note = planner_output.note
             except Exception:
-                logger.exception(
-                    "planner failed — continuing without memory retrieval"
-                )
+                logger.exception("planner failed — continuing without memory retrieval")
 
         # 3. Build augmented prompt
         if context_blocks:
             augmented_prompt = (
-                "[Relevant stored facts]\n"
-                + "\n".join(context_blocks)
-                + "\n\n"
+                "[Relevant stored facts]\n" + "\n".join(context_blocks) + "\n\n"
                 f"User: {prompt}\n"
                 "Please use the stored facts above when relevant."
             )
@@ -648,22 +729,27 @@ class Gaia:
         response_text = "".join(response_chunks)
 
         # Track this turn in the context window and rollup if needed
-        self._context_window.add({
-            "role": "user",
-            "content": prompt,
-        })
-        self._context_window.add({
-            "role": "assistant",
-            "content": response_text,
-        })
+        self._context_window.add(
+            {
+                "role": "user",
+                "content": prompt,
+            }
+        )
+        self._context_window.add(
+            {
+                "role": "assistant",
+                "content": response_text,
+            }
+        )
 
         if self._context_window.should_rollup():
             messages = self.__message_hist
             rollup_msgs = self._context_window.oldest_half(messages)
             if rollup_msgs:
                 rollup_text = "\n".join(
-                    f"{m.get('role', 'unknown')}: {str(m.get('content', ''))[:500]}"
+                    f"{r}: {str(c)[:500]}"
                     for m in rollup_msgs
+                    for r, c in [_msg_role_content(m)]
                 )
                 try:
                     summary = await self._summarize_turns(rollup_text)
@@ -671,15 +757,19 @@ class Gaia:
                         # Remove rolled-up messages from the window
                         self._context_window.remove(rollup_msgs)
                         # Add the new summary message
-                        self._context_window.add({
-                            "role": "system",
-                            "content": f"[Conversation Summary]\n{summary}",
-                        })
-                        # Replace oldest messages with the summary
-                        self.__message_hist = (
-                            [{"role": "system", "content": f"[Conversation Summary]\n{summary}"}]
-                            + messages[len(rollup_msgs):]
+                        self._context_window.add(
+                            {
+                                "role": "system",
+                                "content": f"[Conversation Summary]\n{summary}",
+                            }
                         )
+                        # Replace oldest messages with the summary
+                        self.__message_hist = [
+                            {
+                                "role": "system",
+                                "content": f"[Conversation Summary]\n{summary}",
+                            }
+                        ] + messages[len(rollup_msgs) :]
                         # Sync window estimate to actual history
                         self._context_window.sync(self.__message_hist)
                 except Exception:
@@ -699,7 +789,7 @@ class Gaia:
                     },
                 )
             except Exception:
-                pass
+                logger.debug("failed to record conversation turn", exc_info=True)
 
         # 6. Save planner-observed notes to episodic memory
         if planner_note and self._memory is not None:
@@ -715,16 +805,14 @@ class Gaia:
 
     # ── Post-turn fact extraction ──────────────────────────────────────
 
-    async def post_turn_extract(
-        self, user_prompt: str, agent_response: str
-    ) -> int:
+    async def post_turn_extract(self, user_prompt: str, agent_response: str) -> int:
         """Extract facts from a completed conversation turn and save to semantic memory.
 
         Uses a dedicated pydantic-ai agent with structured output (result_type=FactResult)
         so the LLM is contractually required to return a valid FactResult.
 
         Before saving, checks if a similar fact already exists in semantic memory.
-        Skips if the top search result has token overlap > 75% (Jaccard similarity).
+        Skips if a near-duplicate already exists (cosine distance <= 0.15).
 
         If a new fact potentially conflicts with an existing one (e.g., "I prefer A"
         vs "I prefer B"), both are saved — the old one keeps its confidence, the new
@@ -746,12 +834,23 @@ class Gaia:
             saved = 0
             skipped = 0
             for fact_text, category, confidence in facts:
-                # Check for potential conflicts first
+                # Dedup check first: skip if an identical or nearly
+                # identical fact already exists.
+                if await self._memory.semantic_similarity_search(
+                    fact_text,
+                    limit=5,
+                    distance_threshold=0.15,  # duplicates measured ≤0.144, conflicts ≥0.163 (all-MiniLM-L6-v2)
+                ):  # non-empty list → truthy = duplicate found
+                    skipped += 1
+                    logger.info("skipping duplicate — %s", fact_text[:60])
+                    continue
+
+                # Check for potential conflicts: new fact may contradict
+                # an existing one on the same topic.
                 conflict = await self._detect_facts_conflict(fact_text)
 
                 if conflict is not None:
-                    # New fact contradicts an existing one — save both with
-                    # lower confidence to mark the uncertainty.
+                    # Save both with lower confidence to mark uncertainty.
                     await self._memory.semantic_insert(
                         content=f"[CONFLICT] {fact_text}",
                         category=category,
@@ -762,18 +861,10 @@ class Gaia:
                     saved += 1
                     logger.info(
                         "saved CONFLICTING fact [%s] %s (conflict with %s)",
-                        category, fact_text[:80], conflict.get("fact_id", "?"),
+                        category,
+                        fact_text[:80],
+                        conflict.get("fact_id", "?"),
                     )
-                    continue
-
-                # Dedup check: query memory for similar facts
-                if await self._memory.semantic_similarity_search(
-                    fact_text,
-                    limit=5,
-                    distance_threshold=0.75,
-                ):
-                    skipped += 1
-                    logger.info("skipping duplicate — %s", fact_text[:60])
                     continue
 
                 try:
@@ -787,8 +878,13 @@ class Gaia:
                     logger.info("saved fact [%s] %s", category, fact_text[:80])
                 except Exception:
                     logger.exception("INSERT FAILED — %s", fact_text[:80])
-            logger.info("saved %d/%d facts (%d skipped as duplicates, %d conflicted)",
-                        saved, len(facts), skipped, len(facts) - saved - skipped)
+            logger.info(
+                "saved %d/%d facts (%d skipped as duplicates, %d conflicted)",
+                saved,
+                len(facts),
+                skipped,
+                len(facts) - saved - skipped,
+            )
             return saved
         except Exception:
             logger.exception("extraction FAILED")
@@ -810,12 +906,11 @@ class Gaia:
         # Brief delay to avoid competing with the main streaming API call
         await asyncio.sleep(2)
 
-        conversation = (
-            f"User: {user_prompt[:800]}\n"
-            f"Agent: {agent_response[:800]}"
-        )
+        conversation = f"User: {user_prompt[:800]}\nAgent: {agent_response[:800]}"
 
-        logger.debug("calling extraction agent (%d chars of conversation)", len(conversation))
+        logger.debug(
+            "calling extraction agent (%d chars of conversation)", len(conversation)
+        )
         result = await self.__extraction_agent.run(conversation)
         fact_result: FactResult = result.output
 
@@ -853,17 +948,19 @@ class Gaia:
             return None
 
         # Extract topic keywords from the new fact
-        new_tokens = set(t for t in re.split(r"[^a-z0-9]+", new_fact.lower()) if t)
+        new_tokens = {t for t in re.split(r"[^a-z0-9]+", new_fact.lower()) if t}
         if len(new_tokens) < 3:
             return None  # Too short to detect meaningful conflicts
 
         # Search for facts with overlapping topic keywords
         try:
-            results = await self._memory.semantic_search(
+            results = await self._memory.semantic_similarity_search(
                 " ".join(list(new_tokens)[:10]),
                 limit=5,
+                distance_threshold=0.75,
             )
         except Exception:
+            logger.debug("conflict-detection search failed", exc_info=True)
             return None
 
         for existing in results:
@@ -871,9 +968,9 @@ class Gaia:
             if not existing_content:
                 continue
 
-            existing_tokens = set(
+            existing_tokens = {
                 t for t in re.split(r"[^a-z0-9]+", existing_content.lower()) if t
-            )
+            }
             if not existing_tokens:
                 continue
 
@@ -883,7 +980,7 @@ class Gaia:
             jaccard = len(intersection) / len(union) if union else 0.0
 
             # High overlap but different content → potential conflict
-            # (Dedup handles near-identical facts at >0.75)
+            # (Dedup handles near-identical facts at cosine distance <= 0.15)
             if 0.3 < jaccard < 0.75:
                 # Content differs but topics overlap — likely a conflict
                 # (e.g., "User prefers A" vs "User prefers B")
@@ -895,30 +992,58 @@ class Gaia:
 
         return None
 
-    async def extract_from_history(self, max_turns: int = 10) -> int:
-        """Re-process the last N conversation turns from episodic memory.
+    async def extract_from_history(
+        self,
+        max_turns: int = 10,
+        *,
+        all_turns: bool = False,
+    ) -> int:
+        """Re-process conversation turns from episodic memory.
 
-        Queries episodic memory for the most recent turns, extracts facts from
-        user_prompt + agent_response pairs, and saves them.
+        Queries episodic memory for ``conversation_turn`` entries, extracts
+        facts from user_prompt + agent_response pairs, and saves them.
+
+        When *all_turns* is False (default), only processes entries newer
+        than the last extraction run — already-extracted turns are skipped.
+        When *all_turns* is True, processes all available entries (e.g.
+        for ``/extract`` to catch up on old data).
 
         Args:
             max_turns: Maximum number of conversation turns to process.
+            all_turns: If True, process all entries regardless of last cutoff.
 
         Returns:
             Total number of facts saved across all processed turns.
         """
         if self._memory is None:
+            logger.warning("extract_from_history: memory store is None")
             return 0
+
+        # Determine the cutoff timestamp for filtering
+        if all_turns:
+            cutoff: str | None = None  # process all
+        else:
+            cutoff = getattr(self, "_Gaia__last_extracted_timestamp", None)
 
         try:
             results = await self._memory.episodic_search(
-                query="conversation turn",
+                event_types=["conversation_turn"],
+                time_range=(cutoff, datetime.now(UTC).isoformat()) if cutoff else None,
                 limit=max_turns,
             )
         except Exception:
+            logger.exception("extract_from_history: episodic_search failed")
             return 0
 
+        if not results:
+            logger.warning("extract_from_history: no new turns to extract")
+            return 0
+
+        logger.info("extract_from_history: found %d unprocessed turns", len(results))
+
         total_saved = 0
+        total_skipped = 0
+        oldest_ts = cutoff  # track the oldest timestamp seen
         for entry in results:
             raw_payload = entry.get("payload", {})
             if isinstance(raw_payload, str):
@@ -931,7 +1056,27 @@ class Gaia:
             user_prompt = payload.get("user_prompt", "")
             agent_response = payload.get("agent_response", "")
             if user_prompt and agent_response:
+                logger.info(
+                    "extract_from_history: processing turn — prompt=%s …",
+                    user_prompt[:80],
+                )
                 saved = await self.post_turn_extract(user_prompt, agent_response)
                 total_saved += saved
+            else:
+                total_skipped += 1
+                logger.warning("extract_from_history: entry has no payload, skipping")
+            # Track oldest timestamp among processed entries
+            ts = entry.get("timestamp", "")
+            if ts and (oldest_ts is None or ts < oldest_ts):
+                oldest_ts = ts
 
+        # Save cutoff so next run skips these entries
+        self.__last_extracted_timestamp = oldest_ts or cutoff
+
+        logger.info(
+            "extract_from_history: done — saved=%d skipped=%d total_entries=%d",
+            total_saved,
+            total_skipped,
+            len(results),
+        )
         return total_saved

@@ -6,13 +6,16 @@ Creates stores based on the configured backend but does NOT call
 
 from __future__ import annotations
 
-from pathlib import Path
+import logging
+import os
 from typing import TYPE_CHECKING
 
 from gaia.config import Settings
 
 if TYPE_CHECKING:
     from gaia.core.memory.base import MemoryStore
+
+logger = logging.getLogger(__name__)
 
 
 class MemoryFactory:
@@ -29,14 +32,32 @@ class MemoryFactory:
     def create(settings: Settings) -> MemoryStore | None:
         """Create a memory store without initializing it."""
         match settings.memory.backend:
-            case "file":
-                from gaia.core.memory.file_store import FileMemoryStore
-
-                memory_dir = Path(settings.memory.memory_dir).expanduser()
-                return FileMemoryStore(memory_dir)
             case "chroma":
                 from gaia.core.memory.chroma_store import ChromaMemoryStore
 
-                return ChromaMemoryStore()
+                endpoint = settings.memory.endpoint
+                if endpoint is None:
+                    host = os.environ.get("CHROMA_HOST", "localhost")
+                    port = os.environ.get("CHROMA_PORT", "8000")
+                    endpoint = f"http://{host}:{port}"
+                return ChromaMemoryStore(endpoint=endpoint)
+
+            case "postgres":
+                from gaia.core.memory.postgres_store import PostgresMemoryStore
+
+                endpoint = settings.memory.endpoint
+                if endpoint is None:
+                    host = os.environ.get("POSTGRES_HOST", "localhost")
+                    port = os.environ.get("POSTGRES_PORT", "5432")
+                    user = os.environ.get("POSTGRES_USER", "gaia")
+                    db = os.environ.get("POSTGRES_DB", "gaia")
+                    endpoint = f"postgresql://{user}:****@{host}:{port}/{db}"
+                    logger.warning(
+                        "PostgreSQL memory endpoint not configured in settings.json. "
+                        "Falling back to env vars / defaults: %s",
+                        endpoint.replace("****", "?"),
+                    )
+                return PostgresMemoryStore(endpoint=endpoint, pool_size=5)
+
             case _:
                 return None

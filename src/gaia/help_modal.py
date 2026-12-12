@@ -1,5 +1,7 @@
 """Help / reference overlay for the G.A.I.A. TUI."""
 
+from typing import ClassVar
+
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
@@ -11,7 +13,7 @@ from gaia.config import SLASH_COMMANDS
 class HelpModal(ModalScreen[None]):
     """Interactive keyboard shortcut and command reference overlay."""
 
-    BINDINGS = [
+    BINDINGS: ClassVar[list[tuple[str, str, str]]] = [
         ("escape", "dismiss_help", "Close Help"),
         ("q", "dismiss_help", "Close Help"),
         ("f1", "dismiss_help", "Close Help"),
@@ -90,12 +92,8 @@ class HelpModal(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="help-dialog"):
-            yield Static(
-                "— G.A.I.A. SYSTEM REFERENCE —", id="help-title"
-            )
-            yield Static(
-                "GLOBAL KEYBOARD SHORTCUTS", classes="help-section-header"
-            )
+            yield Static("— G.A.I.A. SYSTEM REFERENCE —", id="help-title")
+            yield Static("GLOBAL KEYBOARD SHORTCUTS", classes="help-section-header")
 
             keyboard_shortcuts = [
                 ("F1 / Shift+?", "Toggle this reference overlay"),
@@ -112,9 +110,7 @@ class HelpModal(ModalScreen[None]):
                     yield Static(key, classes="key-col")
                     yield Static(desc, classes="desc-col")
 
-            yield Static(
-                "SLASH COMMANDS", classes="help-section-header"
-            )
+            yield Static("SLASH COMMANDS", classes="help-section-header")
 
             for cmd_info in SLASH_COMMANDS:
                 with Horizontal(classes="help-row"):
