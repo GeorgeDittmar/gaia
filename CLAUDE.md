@@ -25,6 +25,8 @@ Agent(subagent_type="qa", prompt="QA this: ...")
 
 The full pipeline is defined in `.claude/agents/`. Agents are available project-locally and globally. If a subagent rejects, fix the issues and resubmit through the full pipeline again.
 
+> **Qwen 4 note:** Any coding agent running on a Qwen 4 backend does not support reasoning effort `medium` — the API rejects it with HTTP 400. All agents in `.claude/agents/` therefore pin `effort: high` in their frontmatter. Keep it that way (or pass `effort="high"` when launching); supported levels on that backend are `low`, `high`, `xhigh`.
+
 > **Rule of thumb**: If you ask "would I be embarrassed if my name was on this?" and the answer is yes, it failed.
 
 ## What this project is
@@ -270,14 +272,12 @@ Test files live in `tests/`:
 
 This is an early, mid-refactor codebase. Be aware before assuming features exist:
 
-- **The agent is not yet wired to settings.** `Gaia.__init__` hardcodes the model
-  (`'local-model'`), endpoint (`http://localhost:8080/v1`), and `api_key='not-needed'`,
-  and there's a `# todo use a model router`. The UI's `settings["model"]` /
-  `settings["endpoint"]` are not currently passed into the agent, so `/model`
-  switching affects display only.
-- **Endpoint defaults are inconsistent** across the code: `Gaia` uses `http://localhost:8080/v1`,
-  `DEFAULT_SETTINGS` uses `http://localhost:11434` (Ollama). Pick one source of truth
-  when touching this.
+- **The agent is wired to settings.** The TUI passes `settings.model`,
+  `settings.endpoint`, `system_prompt`, and `max_context_tokens` into `Gaia(...)`;
+  `/model` and `/settings` call `Gaia.reconfigure()` and `save_config()`. Endpoint
+  normalization via `normalize_llm_endpoint` (`gaia.config`) appends the `/v1` path
+  suffix when a configured endpoint has none, so `settings.json` values without it
+  (e.g. `http://127.0.0.1:8080`) work against OpenAI-compatible servers.
 - **Memory is a stub.** `src/gaia/core/memory/` (base/shortterm/longterm) is
   scaffolded but empty — no persistence is implemented yet.
 - **`src/gaia/core/base/` and memory `__init__.py` files are empty** — reserved for
