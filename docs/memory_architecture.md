@@ -231,15 +231,15 @@ class MemoryStore(ABC):
 Both backends return the same dict shape from search methods:
 ```python
 {
-    "fact_id": "...",         # or "event_id" / "procedure_id"
-    "content": "...",         # or "summary" / "description"
-    "category": "preference", # or "project" / "general"
+    "fact_id": "...",  # or "event_id" / "procedure_id"
+    "content": "...",  # or "summary" / "description"
+    "category": "preference",  # or "project" / "general"
     "confidence": 0.9,
     "source": "auto_extract",
-    "source_id": "...",       # links conflicting facts
+    "source_id": "...",  # links conflicting facts
     "created_at": "2025-01-01T...",
     "updated_at": "2025-01-01T...",
-    "payload": "...",         # episodic: JSON string of structured data
+    "payload": "...",  # episodic: JSON string of structured data
 }
 ```
 
@@ -353,9 +353,9 @@ prevents false positives from unrelated facts that happen to share a word.
 # In settings.json
 {
     "memory": {
-        "backend": "file"       # "file" or "chroma"
+        "backend": "file"  # "file" or "chroma"
     },
-    "memory_dir": "~/.gaia/memory"
+    "memory_dir": "~/.gaia/memory",
 }
 ```
 

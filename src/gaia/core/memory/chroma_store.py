@@ -31,7 +31,7 @@ except ImportError:
     HttpClient = None  # type: ignore[assignment,misc]
 
 from gaia.core.memory.base import MemoryStore
-from gaia.core.memory.embedding import generate_embedding, embedding_dim
+from gaia.core.memory.embedding import embedding_dim, generate_embedding
 
 
 def _now_iso() -> str:
@@ -105,8 +105,7 @@ class ChromaMemoryStore(MemoryStore):
         """
         if chromadb is None or HttpClient is None:
             raise RuntimeError(
-                "ChromaDB is not installed. "
-                "Install it with: pip install chromadb"
+                "ChromaDB is not installed. Install it with: pip install chromadb"
             )
 
         # Parse "http://host:port" into host and port for HttpClient
@@ -152,16 +151,18 @@ class ChromaMemoryStore(MemoryStore):
         """Insert a semantic fact and return its UUID."""
         fact_id = _uuid()
         now = _now_iso()
-        metadata = _sanitize_meta({
-            "fact_id": fact_id,
-            "category": category,
-            "confidence": confidence,
-            "source": source,
-            "source_id": source_id,
-            "created_at": now,
-            "updated_at": now,
-            "metadata": None,
-        })
+        metadata = _sanitize_meta(
+            {
+                "fact_id": fact_id,
+                "category": category,
+                "confidence": confidence,
+                "source": source,
+                "source_id": source_id,
+                "created_at": now,
+                "updated_at": now,
+                "metadata": None,
+            }
+        )
         collection = self._col("semantic")
         embedding = generate_embedding(content)
 
@@ -204,20 +205,20 @@ class ChromaMemoryStore(MemoryStore):
             }
 
         # Delete old document by fact_id
-        await self._thread(
-            lambda: collection.delete(ids=[fact_id])
-        )
+        await self._thread(lambda: collection.delete(ids=[fact_id]))
 
-        metadata = _sanitize_meta({
-            "fact_id": fact_id,
-            "category": old_meta.get("category", "general"),
-            "confidence": new_confidence,
-            "source": old_meta.get("source", "system"),
-            "source_id": old_meta.get("source_id"),
-            "created_at": old_meta.get("created_at", now),
-            "updated_at": now,
-            "metadata": old_meta.get("metadata"),
-        })
+        metadata = _sanitize_meta(
+            {
+                "fact_id": fact_id,
+                "category": old_meta.get("category", "general"),
+                "confidence": new_confidence,
+                "source": old_meta.get("source", "system"),
+                "source_id": old_meta.get("source_id"),
+                "created_at": old_meta.get("created_at", now),
+                "updated_at": now,
+                "metadata": old_meta.get("metadata"),
+            }
+        )
 
         await self._thread(
             lambda: collection.add(
@@ -230,9 +231,7 @@ class ChromaMemoryStore(MemoryStore):
     async def semantic_delete(self, fact_id: str) -> None:
         """Remove a fact by ID."""
         collection = self._col("semantic")
-        await self._thread(
-            lambda: collection.delete(ids=[fact_id])
-        )
+        await self._thread(lambda: collection.delete(ids=[fact_id]))
 
     async def semantic_search(self, query: str, limit: int = 10) -> list[dict]:
         """Search semantic facts by vector similarity.
@@ -266,17 +265,19 @@ class ChromaMemoryStore(MemoryStore):
                 else {}
             )
 
-            records.append({
-                "fact_id": result["ids"][0][i],
-                "content": doc,
-                "category": meta.get("category", "general"),
-                "confidence": float(meta.get("confidence", 0.0)),
-                "source": meta.get("source", "unknown"),
-                "source_id": meta.get("source_id"),
-                "created_at": meta.get("created_at", ""),
-                "updated_at": meta.get("updated_at", ""),
-                "metadata": meta.get("metadata"),
-            })
+            records.append(
+                {
+                    "fact_id": result["ids"][0][i],
+                    "content": doc,
+                    "category": meta.get("category", "general"),
+                    "confidence": float(meta.get("confidence", 0.0)),
+                    "source": meta.get("source", "unknown"),
+                    "source_id": meta.get("source_id"),
+                    "created_at": meta.get("created_at", ""),
+                    "updated_at": meta.get("updated_at", ""),
+                    "metadata": meta.get("metadata"),
+                }
+            )
 
         return records
 
@@ -314,29 +315,23 @@ class ChromaMemoryStore(MemoryStore):
             if dist > distance_threshold:
                 continue  # filter by threshold
 
-            doc = (
-                documents[0][i]
-                if documents and documents[0][i] is not None
-                else ""
-            )
-            meta = (
-                metadatas[0][i]
-                if metadatas and metadatas[0][i]
-                else {}
-            )
+            doc = documents[0][i] if documents and documents[0][i] is not None else ""
+            meta = metadatas[0][i] if metadatas and metadatas[0][i] else {}
 
-            records.append({
-                "fact_id": ids[0][i],
-                "content": doc,
-                "category": meta.get("category", "general"),
-                "confidence": float(meta.get("confidence", 0.0)),
-                "source": meta.get("source", "unknown"),
-                "source_id": meta.get("source_id"),
-                "created_at": meta.get("created_at", ""),
-                "updated_at": meta.get("updated_at", ""),
-                "metadata": meta.get("metadata"),
-                "distance": dist,
-            })
+            records.append(
+                {
+                    "fact_id": ids[0][i],
+                    "content": doc,
+                    "category": meta.get("category", "general"),
+                    "confidence": float(meta.get("confidence", 0.0)),
+                    "source": meta.get("source", "unknown"),
+                    "source_id": meta.get("source_id"),
+                    "created_at": meta.get("created_at", ""),
+                    "updated_at": meta.get("updated_at", ""),
+                    "metadata": meta.get("metadata"),
+                    "distance": dist,
+                }
+            )
 
         return records
 
@@ -355,15 +350,17 @@ class ChromaMemoryStore(MemoryStore):
         payload_json = json.dumps(payload or {})
         indexed_content = " ".join(s for s in (summary, payload_json) if s)
 
-        metadata = _sanitize_meta({
-            "event_id": event_id,
-            "event_type": event_type,
-            "conversation_id": conversation_id,
-            "timestamp": now,
-            "payload": payload_json,
-            "created_at": now,
-            "indexed_content": indexed_content,
-        })
+        metadata = _sanitize_meta(
+            {
+                "event_id": event_id,
+                "event_type": event_type,
+                "conversation_id": conversation_id,
+                "timestamp": now,
+                "payload": payload_json,
+                "created_at": now,
+                "indexed_content": indexed_content,
+            }
+        )
 
         collection = self._col("episodic")
         embedding = generate_embedding(summary) if summary else [0.0] * 384
@@ -441,9 +438,11 @@ class ChromaMemoryStore(MemoryStore):
             )
 
             # Filter by event_types
-            if event_types is not None:
-                if meta.get("event_type", "") not in event_types:
-                    continue
+            if (
+                event_types is not None
+                and meta.get("event_type", "") not in event_types
+            ):
+                continue
 
             # Filter by time_range
             if time_range is not None:
@@ -451,23 +450,23 @@ class ChromaMemoryStore(MemoryStore):
                 if ts < time_range[0] or ts > time_range[1]:
                     continue
 
-            records.append({
-                "event_id": event_id,
-                "event_type": meta.get("event_type", "unknown"),
-                "conversation_id": meta.get("conversation_id"),
-                "timestamp": meta.get("timestamp", ""),
-                "summary": doc or "",
-                "payload": meta.get("payload", "{}"),
-                "created_at": meta.get("created_at", ""),
-            })
+            records.append(
+                {
+                    "event_id": event_id,
+                    "event_type": meta.get("event_type", "unknown"),
+                    "conversation_id": meta.get("conversation_id"),
+                    "timestamp": meta.get("timestamp", ""),
+                    "summary": doc or "",
+                    "payload": meta.get("payload", "{}"),
+                    "created_at": meta.get("created_at", ""),
+                }
+            )
 
         # Sort by timestamp descending and truncate
         records.sort(key=lambda r: r.get("timestamp", ""), reverse=True)
         return records[:limit]
 
-    async def episodic_get_conversation(
-        self, conversation_id: str
-    ) -> list[dict]:
+    async def episodic_get_conversation(self, conversation_id: str) -> list[dict]:
         """Retrieve all events for a conversation, ordered by time."""
         collection = self._col("episodic")
 
@@ -495,15 +494,17 @@ class ChromaMemoryStore(MemoryStore):
             )
 
             cid = meta.get("conversation_id")
-            records.append({
-                "event_id": event_id,
-                "event_type": meta.get("event_type", "unknown"),
-                "conversation_id": cid,
-                "timestamp": meta.get("timestamp", ""),
-                "summary": doc or "",
-                "payload": meta.get("payload", "{}"),
-                "created_at": meta.get("created_at", ""),
-            })
+            records.append(
+                {
+                    "event_id": event_id,
+                    "event_type": meta.get("event_type", "unknown"),
+                    "conversation_id": cid,
+                    "timestamp": meta.get("timestamp", ""),
+                    "summary": doc or "",
+                    "payload": meta.get("payload", "{}"),
+                    "created_at": meta.get("created_at", ""),
+                }
+            )
 
         records.sort(key=lambda r: r.get("timestamp", ""))
         return records
@@ -512,9 +513,7 @@ class ChromaMemoryStore(MemoryStore):
         """Remove events older than *before_timestamp*. Returns count deleted."""
         collection = self._col("episodic")
 
-        result = await self._thread(
-            lambda: collection.get(include=["metadatas"])
-        )
+        result = await self._thread(lambda: collection.get(include=["metadatas"]))
 
         if not result or not result["ids"]:
             return 0
@@ -531,9 +530,7 @@ class ChromaMemoryStore(MemoryStore):
                 ids_to_delete.append(event_id)
 
         if ids_to_delete:
-            await self._thread(
-                lambda: collection.delete(ids=ids_to_delete)
-            )
+            await self._thread(lambda: collection.delete(ids=ids_to_delete))
 
         return len(ids_to_delete)
 
@@ -553,21 +550,23 @@ class ChromaMemoryStore(MemoryStore):
         now = _now_iso()
         steps_json = json.dumps(steps) if steps else None
 
-        metadata = _sanitize_meta({
-            "procedure_id": procedure_id,
-            "name": name,
-            "description": description,
-            "category": "custom",
-            "safety_level": safety_level,
-            "prompt_template": prompt_template,
-            "steps": steps_json,
-            "source_file": source_file,
-            "enabled": 1,
-            "version": 1,
-            "created_at": now,
-            "updated_at": now,
-            "metadata": None,
-        })
+        metadata = _sanitize_meta(
+            {
+                "procedure_id": procedure_id,
+                "name": name,
+                "description": description,
+                "category": "custom",
+                "safety_level": safety_level,
+                "prompt_template": prompt_template,
+                "steps": steps_json,
+                "source_file": source_file,
+                "enabled": 1,
+                "version": 1,
+                "created_at": now,
+                "updated_at": now,
+                "metadata": None,
+            }
+        )
 
         collection = self._col("procedure")
         search_text = f"{name} {description}".strip()
@@ -626,21 +625,22 @@ class ChromaMemoryStore(MemoryStore):
                 else {}
             )
 
-            if category is not None:
-                if meta.get("category") != category:
-                    continue
+            if category is not None and meta.get("category") != category:
+                continue
 
-            records.append({
-                "procedure_id": meta.get("procedure_id", result["ids"][0][i]),
-                "name": meta.get("name", ""),
-                "description": meta.get("description", ""),
-                "category": meta.get("category", "custom"),
-                "safety_level": meta.get("safety_level", "safe"),
-                "enabled": meta.get("enabled", 1),
-                "version": meta.get("version", 1),
-                "source_file": meta.get("source_file"),
-                "created_at": meta.get("created_at", ""),
-            })
+            records.append(
+                {
+                    "procedure_id": meta.get("procedure_id", result["ids"][0][i]),
+                    "name": meta.get("name", ""),
+                    "description": meta.get("description", ""),
+                    "category": meta.get("category", "custom"),
+                    "safety_level": meta.get("safety_level", "safe"),
+                    "enabled": meta.get("enabled", 1),
+                    "version": meta.get("version", 1),
+                    "source_file": meta.get("source_file"),
+                    "created_at": meta.get("created_at", ""),
+                }
+            )
 
         return records
 
@@ -658,14 +658,16 @@ class ChromaMemoryStore(MemoryStore):
         now = _now_iso()
         entry_id = _uuid()
 
-        metadata = _sanitize_meta({
-            "timestamp": now,
-            "action": action,
-            "actor": actor,
-            "target_type": target_type,
-            "target_id": target_id,
-            "detail": json.dumps(detail) if detail else None,
-        })
+        metadata = _sanitize_meta(
+            {
+                "timestamp": now,
+                "action": action,
+                "actor": actor,
+                "target_type": target_type,
+                "target_id": target_id,
+                "detail": json.dumps(detail) if detail else None,
+            }
+        )
 
         collection = self._col("audit")
         await self._thread(
@@ -695,6 +697,4 @@ class ChromaMemoryStore(MemoryStore):
 
         collection_name = f"{self._collection_prefix}_{collection_suffix}"
         collection = self._collections[collection_name]
-        await self._thread(
-            lambda: collection.delete(ids=[target_id])
-        )
+        await self._thread(lambda: collection.delete(ids=[target_id]))

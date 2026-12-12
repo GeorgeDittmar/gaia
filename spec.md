@@ -282,40 +282,59 @@ class MemoryStore(Protocol):
     """Interface for all memory storage backends."""
 
     # Semantic
-    async def semantic_insert(self, content: str, category: str,
-                              confidence: float, source: str,
-                              source_id: str | None) -> str: ...
-    async def semantic_update(self, fact_id: str, new_content: str,
-                              new_confidence: float) -> None: ...
+    async def semantic_insert(
+        self,
+        content: str,
+        category: str,
+        confidence: float,
+        source: str,
+        source_id: str | None,
+    ) -> str: ...
+    async def semantic_update(
+        self, fact_id: str, new_content: str, new_confidence: float
+    ) -> None: ...
     async def semantic_delete(self, fact_id: str) -> None: ...
-    async def semantic_search(self, query: str, limit: int = 10
-                              ) -> list[dict]: ...
+    async def semantic_search(self, query: str, limit: int = 10) -> list[dict]: ...
 
     # Episodic
-    async def episodic_record(self, event_type: str, conversation_id: str | None,
-                              summary: str, payload: dict) -> str: ...
-    async def episodic_search(self, time_range: tuple[str, str] | None,
-                              event_types: list[str] | None,
-                              query: str | None, limit: int = 20
-                              ) -> list[dict]: ...
-    async def episodic_get_conversation(self, conversation_id: str
-                                        ) -> list[dict]: ...
+    async def episodic_record(
+        self, event_type: str, conversation_id: str | None, summary: str, payload: dict
+    ) -> str: ...
+    async def episodic_search(
+        self,
+        time_range: tuple[str, str] | None,
+        event_types: list[str] | None,
+        query: str | None,
+        limit: int = 20,
+    ) -> list[dict]: ...
+    async def episodic_get_conversation(self, conversation_id: str) -> list[dict]: ...
     async def episodic_prune(self, before_timestamp: str) -> int: ...
 
     # Procedural
-    async def procedure_register(self, procedure_id: str,
-                                  name: str, description: str,
-                                  prompt_template: str | None,
-                                  steps: list[dict] | None,
-                                  safety_level: str,
-                                  source_file: str | None) -> None: ...
+    async def procedure_register(
+        self,
+        procedure_id: str,
+        name: str,
+        description: str,
+        prompt_template: str | None,
+        steps: list[dict] | None,
+        safety_level: str,
+        source_file: str | None,
+    ) -> None: ...
     async def procedure_get(self, procedure_id: str) -> dict | None: ...
-    async def procedure_search(self, query: str, category: str | None
-                               ) -> list[dict]: ...
+    async def procedure_search(
+        self, query: str, category: str | None
+    ) -> list[dict]: ...
 
     # Audit
-    async def audit_log(self, action: str, actor: str, target_type: str | None,
-                        target_id: str | None, detail: dict | None) -> None: ...
+    async def audit_log(
+        self,
+        action: str,
+        actor: str,
+        target_type: str | None,
+        target_id: str | None,
+        detail: dict | None,
+    ) -> None: ...
 
     # Lifecycle
     async def initialize(self) -> None: ...

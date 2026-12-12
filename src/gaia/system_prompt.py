@@ -27,7 +27,9 @@ class SystemPromptStore:
         self._prompt_path = prompt_path or DEFAULT_PROMPT_PATH
         self._prompt_dir = self._prompt_path.resolve().parent
         # e.g. "AGENT.md" → "AGENT.bk.*.md"
-        self._bk_pattern = f"{self._prompt_path.stem}.bk.*.{self._prompt_path.suffix.lstrip('.')}"
+        self._bk_pattern = (
+            f"{self._prompt_path.stem}.bk.*.{self._prompt_path.suffix.lstrip('.')}"
+        )
 
     # ── public API ───────────────────────────────────────────────────
 
@@ -55,7 +57,7 @@ class SystemPromptStore:
 
         # Back up existing prompt if it exists
         if self._prompt_path.exists():
-            ts = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            ts = datetime.now().strftime("%Y%m%d-%H%M%S-%f")  # noqa: DTZ005 — local time in backup filename
             backup_name = (
                 f"{self._prompt_path.stem}.bk.{ts}"
                 f".{self._prompt_path.suffix.lstrip('.')}"
@@ -73,7 +75,7 @@ class SystemPromptStore:
         # Prune old backups
         self._prune_backups()
 
-        now = datetime.now().isoformat(timespec="seconds")
+        now = datetime.now().isoformat(timespec="seconds")  # noqa: DTZ005 — naive local stamp in human-facing frontmatter
         return {
             "version": 1,
             "path": str(self._prompt_path),
@@ -119,9 +121,7 @@ class SystemPromptStore:
         backup_path = Path(backup_entry["path"])
 
         if not backup_path.exists():
-            raise ValueError(
-                f"backup file not found: {backup_path}"
-            )
+            raise ValueError(f"backup file not found: {backup_path}")
 
         with open(backup_path, "r", encoding="utf-8", newline="") as f:
             text = f.read()
@@ -131,7 +131,7 @@ class SystemPromptStore:
         return {
             "version": version,
             "path": str(backup_path),
-            "restored_at": datetime.now().isoformat(timespec="seconds"),
+            "restored_at": datetime.now().isoformat(timespec="seconds"),  # noqa: DTZ005 — naive local stamp (frontmatter convention)
         }
 
     def list_backups(self) -> list[dict[str, Any]]:
@@ -146,14 +146,16 @@ class SystemPromptStore:
             key=lambda p: p.stat().st_mtime,
             reverse=True,
         ):
-            entries.append({
-                "version": version,
-                "path": str(backup_file),
-                "length": backup_file.stat().st_size,
-                "modified": datetime.fromtimestamp(
-                    backup_file.stat().st_mtime
-                ).isoformat(timespec="seconds"),
-            })
+            entries.append(
+                {
+                    "version": version,
+                    "path": str(backup_file),
+                    "length": backup_file.stat().st_size,
+                    "modified": datetime.fromtimestamp(  # noqa: DTZ006 — local time, human-facing label
+                        backup_file.stat().st_mtime
+                    ).isoformat(timespec="seconds"),
+                }
+            )
             version += 1
         return entries
 

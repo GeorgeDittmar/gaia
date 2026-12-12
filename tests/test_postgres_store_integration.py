@@ -48,7 +48,7 @@ try:
 
     with psycopg.connect(DSN, connect_timeout=2):
         pass
-except Exception as exc:
+except Exception as exc:  # noqa: BLE001 — any connect failure means skip
     pytest.skip(
         f"postgres not reachable at {DSN}: {exc!r} — see "
         "tests/test_postgres_store_integration.py docstring for how to start it",
@@ -97,7 +97,9 @@ async def store(monkeypatch):
             ("procedure_def", "name"),
             ("audit", "action"),
         ):
-            conn.execute(f"DELETE FROM {table} WHERE {column} LIKE %s", (f"%{RUN_ID}%",))
+            conn.execute(
+                f"DELETE FROM {table} WHERE {column} LIKE %s", (f"%{RUN_ID}%",)
+            )
 
 
 def _parse_ts(value: str) -> datetime:
@@ -122,8 +124,12 @@ async def test_initialize_is_idempotent():
         s = PostgresMemoryStore(DSN)
         await s.initialize()
         await s.initialize()
-        fact_id = await s.semantic_insert(f"{RUN_ID} idempotent fact", "general", 0.5, "test")
-        await s.delete_memory("semantic", fact_id)  # no fixture cleanup here — self-clean
+        fact_id = await s.semantic_insert(
+            f"{RUN_ID} idempotent fact", "general", 0.5, "test"
+        )
+        await s.delete_memory(
+            "semantic", fact_id
+        )  # no fixture cleanup here — self-clean
         await s.close()
     finally:
         monkey.undo()
@@ -151,7 +157,9 @@ async def test_semantic_lifecycle(store: PostgresMemoryStore):
     sims = await store.semantic_similarity_search(content, distance_threshold=0.01)
     assert any(s["fact_id"] == fact_id for s in sims)
     # Unrelated text is far away and must be filtered out by the default threshold.
-    far = await store.semantic_similarity_search("qqq zzz xxx 999", distance_threshold=0.3)
+    far = await store.semantic_similarity_search(
+        "qqq zzz xxx 999", distance_threshold=0.3
+    )
     assert all(s["fact_id"] != fact_id for s in far)
 
     # Update: content, confidence and re-embedding all change.
@@ -165,12 +173,18 @@ async def test_semantic_lifecycle(store: PostgresMemoryStore):
 
     # Both delete paths work.
     await store.semantic_delete(fact_id)
-    remaining = {h["fact_id"] for h in await store.semantic_search("anything", limit=100)}
+    remaining = {
+        h["fact_id"] for h in await store.semantic_search("anything", limit=100)
+    }
     assert fact_id not in remaining
 
-    fact_id2 = await store.semantic_insert(f"{RUN_ID} second fact", "general", 0.5, "test")
+    fact_id2 = await store.semantic_insert(
+        f"{RUN_ID} second fact", "general", 0.5, "test"
+    )
     await store.delete_memory("semantic", fact_id2)
-    remaining = {h["fact_id"] for h in await store.semantic_search("second fact", limit=100)}
+    remaining = {
+        h["fact_id"] for h in await store.semantic_search("second fact", limit=100)
+    }
     assert fact_id2 not in remaining
 
 
@@ -194,13 +208,17 @@ async def test_episodic_lifecycle(store: PostgresMemoryStore):
     _parse_ts(event["timestamp"])
 
     # Vector search combined with the type filter.
-    events = await store.episodic_search(query="postgres memory backend", event_types=[event_type])
+    events = await store.episodic_search(
+        query="postgres memory backend", event_types=[event_type]
+    )
     assert any(e["event_id"] == event_id for e in events)
 
     # Time-range filter: a window that excludes the event returns nothing of ours.
-    past = (datetime.now() - timedelta(days=2)).isoformat()
-    old = (datetime.now() - timedelta(days=1)).isoformat()
-    events = await store.episodic_search(time_range=(past, old), event_types=[event_type])
+    past = (datetime.now(UTC) - timedelta(days=2)).isoformat()
+    old = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    events = await store.episodic_search(
+        time_range=(past, old), event_types=[event_type]
+    )
     assert not any(e["event_id"] == event_id for e in events)
 
     # Conversation retrieval returns our events in ascending time order.
@@ -220,9 +238,13 @@ async def test_episodic_lifecycle(store: PostgresMemoryStore):
     assert await store.episodic_get_conversation(conv_id) == []
 
     # delete_memory on the episodic type.
-    event_id2 = await store.episodic_record(event_type, summary=f"{RUN_ID} another event")
+    event_id2 = await store.episodic_record(
+        event_type, summary=f"{RUN_ID} another event"
+    )
     await store.delete_memory("episodic", event_id2)
-    remaining = {e["event_id"] for e in await store.episodic_search(event_types=[event_type])}
+    remaining = {
+        e["event_id"] for e in await store.episodic_search(event_types=[event_type])
+    }
     assert event_id2 not in remaining
 
 

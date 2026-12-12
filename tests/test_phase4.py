@@ -65,10 +65,10 @@ class TestMemoryLazyInit:
         with (
             patch("gaia.gaia_tui_app.load_config", return_value=Settings()),
             patch("gaia.gaia_tui_app.Gaia"),
-        ):
             # Patch asyncio.run to detect if it's called
-            with patch("asyncio.run") as mock_run:
-                GaiaTUIApp()
+            patch("asyncio.run") as mock_run,
+        ):
+            GaiaTUIApp()
 
         # asyncio.run must NOT be called during __init__
         mock_run.assert_not_called()

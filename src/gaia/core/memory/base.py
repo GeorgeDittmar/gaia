@@ -41,7 +41,9 @@ class MemoryStore(ABC):
         """Insert a semantic fact. Returns the new fact ID."""
 
     @abstractmethod
-    async def semantic_update(self, fact_id: str, new_content: str, new_confidence: float) -> None:
+    async def semantic_update(
+        self, fact_id: str, new_content: str, new_confidence: float
+    ) -> None:
         """Update a fact's content and confidence."""
 
     @abstractmethod
@@ -117,7 +119,9 @@ class MemoryStore(ABC):
         """Retrieve a procedure by ID, or ``None``."""
 
     @abstractmethod
-    async def procedure_search(self, query: str, category: str | None = None) -> list[dict]:
+    async def procedure_search(
+        self, query: str, category: str | None = None
+    ) -> list[dict]:
         """Search procedures by full-text query."""
 
     # ── Audit log ────────────────────────────────────────────────

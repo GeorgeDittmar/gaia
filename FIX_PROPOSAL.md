@@ -49,6 +49,7 @@ if not SETTINGS_FILE.exists():
 In [`gaia_tui_app.py` `_setup_logging`](src/gaia/gaia_tui_app.py:39-64):
 ```python
 from gaia.config import SETTINGS_DIR
+
 ...
 log_dir = SETTINGS_DIR / "logs"
 log_dir.mkdir(parents=True, exist_ok=True)
@@ -69,6 +70,8 @@ log_file = log_dir / f"gaia-{ts}.log"
 **Proposed fix.** Write to a temp file then `os.replace` (atomic on POSIX). Reuse the pattern already in the memory store.
 ```python
 import os
+
+
 def save_config(settings: Settings) -> None:
     SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS_FILE.with_suffix(".json.tmp")
@@ -169,7 +172,9 @@ async with self._llm_semaphore:
 async def _run_retention(self) -> None:
     if self._memory is None:
         return
-    before = (datetime.now() - timedelta(days=self.settings.memory.retention_days)).isoformat()
+    before = (
+        datetime.now() - timedelta(days=self.settings.memory.retention_days)
+    ).isoformat()
     try:
         n = await self._memory.episodic_prune(before)
         logger.info("retention pruned %d episodes", n)
@@ -198,9 +203,17 @@ In `FileMemoryStore`:
 Concretely, `episodic_prune` becomes:
 ```python
 async def episodic_prune(self, before_timestamp: str) -> int:
-    ids = [eid for eid, (path, meta) in self._index.items() if meta.get("timestamp","") < before_timestamp]
+    ids = [
+        eid
+        for eid, (path, meta) in self._index.items()
+        if meta.get("timestamp", "") < before_timestamp
+    ]
     if ids:
-        await asyncio.to_thread(lambda: [Path(p).unlink() for _id, (p, _m) in self._index.items() if _id in ids])
+        await asyncio.to_thread(
+            lambda: [
+                Path(p).unlink() for _id, (p, _m) in self._index.items() if _id in ids
+            ]
+        )
         # purge index entries
     return len(ids)
 ```
@@ -223,15 +236,19 @@ async def episodic_prune(self, before_timestamp: str) -> int:
 # src/gaia/core/context.py
 class ContextWindow:
     """Token-budgeted wrapper around the LLM message history."""
-    def __init__(self, max_tokens: int = 4000, summary_min_age_turns: int = 8):
-        ...
+
+    def __init__(self, max_tokens: int = 4000, summary_min_age_turns: int = 8): ...
     @staticmethod
     def estimate(text: str) -> int:
         return max(1, len(text) // 4)  # rough chars/4 ≈ tokens
+
     def add(self, message: dict) -> bool:
         """Return False if adding would overflow."""
         ...
-    async def rollup(self, messages: list[dict], memory: MemoryStore, agent) -> list[dict]:
+
+    async def rollup(
+        self, messages: list[dict], memory: MemoryStore, agent
+    ) -> list[dict]:
         """Summarize the oldest half into an episodic 'context summary' and return the trimmed list."""
         ...
 ```
@@ -259,13 +276,17 @@ Wire it into `Gaia`:
 ```python
 # src/gaia/system_prompt.py
 _MAX_BACKUPS = 10
+
+
 def save_system_prompt(text: str) -> None:
     if not text.strip():
         raise ValueError("system prompt cannot be empty")
     # rotate numbered backups down
     for i in range(_MAX_BACKUPS - 1, 0, -1):
-        src = Path(f"AGENT.md.v{i}"); dst = Path(f"AGENT.md.v{i+1}")
-        if src.exists(): src.rename(dst)
+        src = Path(f"AGENT.md.v{i}")
+        dst = Path(f"AGENT.md.v{i + 1}")
+        if src.exists():
+            src.rename(dst)
     if Path("AGENT.md").exists():
         Path("AGENT.md").rename("AGENT.md.v1")
     Path("AGENT.md").write_text(text, encoding="utf-8")

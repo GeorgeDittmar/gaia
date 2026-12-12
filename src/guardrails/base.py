@@ -1,15 +1,11 @@
 from dataclasses import dataclass
-from typing import Optional
-
-from sklearn.neighbors import KNeighborsClassifier, KNeighborsTransformer
-from sentence_transformers import SentenceTransformer
 
 
 @dataclass
 class Safe:
     prediction: bool
     confidence: float
-    reasoning: Optional[str]
+    reasoning: str | None
 
 
 class AgentGuard:
@@ -18,10 +14,7 @@ class AgentGuard:
     agent is allowed or tasked with doing.
     """
 
-    def __init__(
-        self,
-        conf_path="~.gaia/"
-    ):
+    def __init__(self, conf_path="~.gaia/"):
         pass
 
     def command_check(self, command):

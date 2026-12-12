@@ -28,9 +28,7 @@ async def run_agent_stream(app: "GaiaTUIApp", prompt: str) -> str:
     )
     await chat_box.mount(agent_widget)
 
-    base_prefix = (
-        f"[bold #00f0ff]G.A.I.A. ({app.settings.model}):[/bold #00f0ff] "
-    )
+    base_prefix = f"[bold #00f0ff]G.A.I.A. ({app.settings.model}):[/bold #00f0ff] "
     response_accumulator = ""
     dots_states = [".  ", ".. ", "..."]
     dot_index = 0
@@ -40,9 +38,7 @@ async def run_agent_stream(app: "GaiaTUIApp", prompt: str) -> str:
         nonlocal dot_index
         while not first_token_received and not app.is_shutting_down:
             dot_text = dots_states[dot_index % len(dots_states)]
-            agent_widget.update(
-                base_prefix + f"[dim #8b949e]{dot_text}[/dim #8b949e]"
-            )
+            agent_widget.update(base_prefix + f"[dim #8b949e]{dot_text}[/dim #8b949e]")
             dot_index += 1
             await asyncio.sleep(0.2)
 

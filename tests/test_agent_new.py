@@ -3,9 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
 from conftest import _make_mock_run_result
-
 
 # ── Fixtures ────────────────────────────────────────────────────────────
 
@@ -25,7 +23,9 @@ def gaia_agent(mock_openai_chat_model):
     )
 
     with (
-        patch("gaia.core.agent.base.OpenAIChatModel", return_value=mock_openai_chat_model),
+        patch(
+            "gaia.core.agent.base.OpenAIChatModel", return_value=mock_openai_chat_model
+        ),
         patch("gaia.core.agent.base.OpenAIProvider"),
         patch("gaia.core.agent.base.Agent", return_value=mock_core_agent),
     ):
@@ -62,7 +62,9 @@ class TestPostTurnExtract:
 
         with (
             patch("gaia.core.agent.base.asyncio.sleep", return_value=None),
-            patch("gaia.core.agent.base.Gaia._classify_fact", return_value="preference"),
+            patch(
+                "gaia.core.agent.base.Gaia._classify_fact", return_value="preference"
+            ),
         ):
             saved = await gaia_agent.post_turn_extract(
                 "I use Python for everything",
@@ -92,7 +94,9 @@ class TestPostTurnExtract:
 
         with (
             patch("gaia.core.agent.base.asyncio.sleep", return_value=None),
-            patch("gaia.core.agent.base.Gaia._classify_fact", return_value="preference"),
+            patch(
+                "gaia.core.agent.base.Gaia._classify_fact", return_value="preference"
+            ),
         ):
             saved = await gaia_agent.post_turn_extract(
                 "I use Python",
@@ -167,16 +171,18 @@ class TestPostTurnExtractConflict:
         mock_memory = AsyncMock()
         # First call: dedup check → empty (not a duplicate).
         # Second call: conflict detection → one overlapping fact.
-        mock_memory.semantic_similarity_search = AsyncMock(side_effect=[
-            [],
-            [
-                {
-                    "fact_id": "fact-1",
-                    "content": "User prefers Coffee",
-                    "category": "preference",
-                }
-            ],
-        ])
+        mock_memory.semantic_similarity_search = AsyncMock(
+            side_effect=[
+                [],
+                [
+                    {
+                        "fact_id": "fact-1",
+                        "content": "User prefers Coffee",
+                        "category": "preference",
+                    }
+                ],
+            ]
+        )
         gaia_agent._memory = mock_memory
 
         mock_extraction_agent = MagicMock()
@@ -189,9 +195,11 @@ class TestPostTurnExtractConflict:
 
         with (
             patch("gaia.core.agent.base.asyncio.sleep", return_value=None),
-            patch("gaia.core.agent.base.Gaia._classify_fact", return_value="preference"),
+            patch(
+                "gaia.core.agent.base.Gaia._classify_fact", return_value="preference"
+            ),
         ):
-            saved = await gaia_agent.post_turn_extract(
+            await gaia_agent.post_turn_extract(
                 "I switched from Coffee to Tea",
                 "Got it, Tea it is.",
             )

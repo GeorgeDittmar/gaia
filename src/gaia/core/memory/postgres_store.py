@@ -177,8 +177,8 @@ class PostgresMemoryStore(MemoryStore):
         if self._pool is not None:
             await self.close()
         try:
-            from psycopg import Connection
-            from psycopg.rows import dict_row
+            # psycopg_pool hard-depends on psycopg, so this import also
+            # proves psycopg itself is installed.
             from psycopg_pool import ConnectionPool
         except ImportError:
             raise RuntimeError(
@@ -227,10 +227,12 @@ class PostgresMemoryStore(MemoryStore):
         """Execute a query and return rows as dicts."""
         from psycopg.rows import dict_row
 
-        with self._pool.connection() as conn:
-            with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute(sql, params or {})
-                return cur.fetchall()
+        with (
+            self._pool.connection() as conn,
+            conn.cursor(row_factory=dict_row) as cur,
+        ):
+            cur.execute(sql, params or {})
+            return cur.fetchall()
 
     # ── Semantic operations ──────────────────────────────────────
 
@@ -245,13 +247,15 @@ class PostgresMemoryStore(MemoryStore):
         """Insert a semantic fact with embedding and return its UUID."""
         fact_id = str(uuid4())
         now = _now_iso()
-        metadata = _sanitize_meta({
-            "fact_id": fact_id,
-            "category": category,
-            "confidence": confidence,
-            "source": source,
-            "source_id": source_id,
-        })
+        metadata = _sanitize_meta(
+            {
+                "fact_id": fact_id,
+                "category": category,
+                "confidence": confidence,
+                "source": source,
+                "source_id": source_id,
+            }
+        )
 
         self._exec(
             """INSERT INTO semantic
@@ -325,7 +329,9 @@ class PostgresMemoryStore(MemoryStore):
                 "metadata": (
                     r["metadata"]
                     if isinstance(r.get("metadata"), dict)
-                    else json.loads(r["metadata"]) if r.get("metadata") else None
+                    else json.loads(r["metadata"])
+                    if r.get("metadata")
+                    else None
                 ),
             }
             for r in rows
@@ -358,22 +364,26 @@ class PostgresMemoryStore(MemoryStore):
             if dist > distance_threshold:
                 break  # results are sorted by distance — stop early
 
-            records.append({
-                "fact_id": r["fact_id"],
-                "content": r["content"] or "",
-                "category": r["category"] or "general",
-                "confidence": float(r.get("confidence", 0.0)),
-                "source": r["source"] or "unknown",
-                "source_id": r.get("source_id"),
-                "created_at": _ts(r.get("created_at")),
-                "updated_at": _ts(r.get("updated_at")),
-                "metadata": (
-                    r["metadata"]
-                    if isinstance(r.get("metadata"), dict)
-                    else json.loads(r["metadata"]) if r.get("metadata") else None
-                ),
-                "distance": dist,
-            })
+            records.append(
+                {
+                    "fact_id": r["fact_id"],
+                    "content": r["content"] or "",
+                    "category": r["category"] or "general",
+                    "confidence": float(r.get("confidence", 0.0)),
+                    "source": r["source"] or "unknown",
+                    "source_id": r.get("source_id"),
+                    "created_at": _ts(r.get("created_at")),
+                    "updated_at": _ts(r.get("updated_at")),
+                    "metadata": (
+                        r["metadata"]
+                        if isinstance(r.get("metadata"), dict)
+                        else json.loads(r["metadata"])
+                        if r.get("metadata")
+                        else None
+                    ),
+                    "distance": dist,
+                }
+            )
 
         return records
 
@@ -428,7 +438,9 @@ class PostgresMemoryStore(MemoryStore):
         where_params: dict[str, Any] = {"limit": limit}
 
         if time_range:
-            where_clauses.append("timestamp >= %(time_start)s AND timestamp <= %(time_end)s")
+            where_clauses.append(
+                "timestamp >= %(time_start)s AND timestamp <= %(time_end)s"
+            )
             where_params["time_start"] = time_range[0]
             where_params["time_end"] = time_range[1]
 
@@ -657,14 +669,21 @@ class PostgresMemoryStore(MemoryStore):
         """Delete a memory entry by type and ID."""
         match target_type:
             case "semantic":
-                self._exec("DELETE FROM semantic WHERE fact_id = %(id)s", {"id": target_id})
+                self._exec(
+                    "DELETE FROM semantic WHERE fact_id = %(id)s", {"id": target_id}
+                )
             case "episodic":
-                self._exec("DELETE FROM episodic WHERE event_id = %(id)s", {"id": target_id})
+                self._exec(
+                    "DELETE FROM episodic WHERE event_id = %(id)s", {"id": target_id}
+                )
             case "procedure":
                 self._exec(
-                    "DELETE FROM procedure_def WHERE procedure_id = %(id)s", {"id": target_id}
+                    "DELETE FROM procedure_def WHERE procedure_id = %(id)s",
+                    {"id": target_id},
                 )
             case "audit":
-                self._exec("DELETE FROM audit WHERE entry_id = %(id)s", {"id": target_id})
+                self._exec(
+                    "DELETE FROM audit WHERE entry_id = %(id)s", {"id": target_id}
+                )
             case _:
                 pass  # Unknown type — silently ignore

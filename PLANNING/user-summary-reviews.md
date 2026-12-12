@@ -26,6 +26,7 @@ Meanwhile, the agent's internal `_load_user_summary()` correctly strips frontmat
 
 ```python
 from gaia.core.agent.base import _parse_frontmatter
+
 ...
 content = summary_path.read_text(encoding="utf-8")
 _, content = _parse_frontmatter(content)
@@ -121,10 +122,12 @@ If the file exists (the `exists()` check passes) but cannot be read — permissi
 try:
     content = summary_path.read_text(encoding="utf-8")
 except OSError:
-    await chat_box.mount(ChatTurn(
-        "[bold #ff007f]Error:[/bold #ff007f] Could not read summary file.",
-        classes="agent-msg",
-    ))
+    await chat_box.mount(
+        ChatTurn(
+            "[bold #ff007f]Error:[/bold #ff007f] Could not read summary file.",
+            classes="agent-msg",
+        )
+    )
     return
 ```
 

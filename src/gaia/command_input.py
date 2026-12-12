@@ -1,6 +1,5 @@
 """Custom input widget with slash-command autocomplete."""
 
-
 from textual.reactive import reactive
 from textual.widgets import Input, OptionList
 from textual.widgets.option_list import Option

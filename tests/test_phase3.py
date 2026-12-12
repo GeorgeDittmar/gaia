@@ -89,12 +89,13 @@ class TestGaiaReconfigureChangesModel:
         """Calling reconfigure(model_name=...) creates a new agent."""
         with (
             patch("gaia.core.agent.base.OpenAIChatModel") as mock_model,
-            patch("gaia.core.agent.base.OpenAIProvider") as mock_provider,
+            patch("gaia.core.agent.base.OpenAIProvider"),
             patch("gaia.core.agent.base.Agent") as mock_agent,
         ):
             mock_agent.return_value = MagicMock()
 
             from gaia.core.agent.base import Gaia
+
             agent = Gaia(
                 "You are helpful.",
                 model_name="original-model",
@@ -122,6 +123,7 @@ class TestGaiaReconfigureChangesModel:
             patch("gaia.core.agent.base.Agent"),
         ):
             from gaia.core.agent.base import Gaia
+
             agent = Gaia(
                 "You are helpful.",
                 model_name="original-model",
@@ -144,13 +146,14 @@ class TestGaiaReconfigureEmptyArgs:
     def test_empty_args_noop(self):
         """Calling reconfigure() with no arguments does not change _model_name."""
         with (
-            patch("gaia.core.agent.base.OpenAIChatModel") as mock_model,
+            patch("gaia.core.agent.base.OpenAIChatModel"),
             patch("gaia.core.agent.base.OpenAIProvider"),
             patch("gaia.core.agent.base.Agent") as mock_agent,
         ):
             mock_agent.return_value = MagicMock()
 
             from gaia.core.agent.base import Gaia
+
             agent = Gaia(
                 "You are helpful.",
                 model_name="original",
@@ -174,13 +177,14 @@ class TestGaiaReconfigurePartialUpdates:
     def test_reconfigure_endpoint_only(self):
         """Passing only endpoint changes _endpoint but keeps _model_name."""
         with (
-            patch("gaia.core.agent.base.OpenAIChatModel") as mock_model,
+            patch("gaia.core.agent.base.OpenAIChatModel"),
             patch("gaia.core.agent.base.OpenAIProvider") as mock_provider,
             patch("gaia.core.agent.base.Agent") as mock_agent,
         ):
             mock_agent.return_value = MagicMock()
 
             from gaia.core.agent.base import Gaia
+
             agent = Gaia(
                 "You are helpful.",
                 model_name="m1",
@@ -213,7 +217,9 @@ class TestGaiatuiappModelSwitchReconfiguresAgent:
         chat_box = MagicMock()
         chat_box.mount = AsyncMock()
         app.query_one = MagicMock(
-            side_effect=lambda sel, cls: chat_box if sel == "#chat-container" else MagicMock()
+            side_effect=lambda sel, cls: (
+                chat_box if sel == "#chat-container" else MagicMock()
+            )
         )
         app.query = MagicMock(return_value=[])
         return app, chat_box
@@ -290,12 +296,13 @@ class TestReconfigureRebuildsAllAgents:
         """After reconfigure(), all agents use the new model."""
         with (
             patch("gaia.core.agent.base.OpenAIChatModel") as mock_model,
-            patch("gaia.core.agent.base.OpenAIProvider") as mock_provider,
+            patch("gaia.core.agent.base.OpenAIProvider"),
             patch("gaia.core.agent.base.Agent") as mock_agent,
         ):
             mock_agent.return_value = MagicMock()
 
             from gaia.core.agent.base import Gaia
+
             agent = Gaia(
                 "You are helpful.",
                 model_name="original-model",
@@ -351,9 +358,11 @@ class TestSettingsModalReconfigure:
 
 def _make_token_stream(tokens):
     """Factory returning an async generator bound to *tokens*."""
+
     async def _gen(*_args, **_kwargs):
         for t in tokens:
             yield t
+
     return _gen
 
 
@@ -365,10 +374,12 @@ def _make_mock_result(tokens):
     """
     mock_result = MagicMock()
     mock_result.stream_text = _make_token_stream(tokens)
-    mock_result.all_messages = MagicMock(return_value=[
-        {"role": "user", "content": "test input"},
-        {"role": "assistant", "content": " ".join(tokens)},
-    ])
+    mock_result.all_messages = MagicMock(
+        return_value=[
+            {"role": "user", "content": "test input"},
+            {"role": "assistant", "content": " ".join(tokens)},
+        ]
+    )
     return mock_result
 
 
@@ -391,6 +402,7 @@ class TestPlannerAgent:
             patch("gaia.core.agent.base.Agent"),
         ):
             from gaia.core.agent.base import Gaia
+
             Gaia("You are helpful.", model_name="test", endpoint="http://x:1/v1")
             # 3 calls: main + extraction + planner
             assert mock_model.call_count == 3
@@ -401,9 +413,11 @@ class TestPlannerAgent:
         from gaia.core.agent.base import Gaia, PlannerResult
 
         mock_mem = MagicMock()
-        mock_mem.semantic_search = AsyncMock(return_value=[
-            {"content": "user likes Python", "confidence": 0.9},
-        ])
+        mock_mem.semantic_search = AsyncMock(
+            return_value=[
+                {"content": "user likes Python", "confidence": 0.9},
+            ]
+        )
         mock_mem.episodic_record = AsyncMock(return_value="evt-1")
 
         mock_main_agent = MagicMock()
@@ -421,13 +435,15 @@ class TestPlannerAgent:
                 memory=mock_mem,
             )
             gaia._Gaia__planner_agent = MagicMock()
-            gaia._Gaia__planner_agent.run = AsyncMock(return_value=MagicMock(
-                output=PlannerResult(
-                    retrieve=True,
-                    queries=["Python preferences", "tech stack"],
-                    note="",
-                ),
-            ))
+            gaia._Gaia__planner_agent.run = AsyncMock(
+                return_value=MagicMock(
+                    output=PlannerResult(
+                        retrieve=True,
+                        queries=["Python preferences", "tech stack"],
+                        note="",
+                    ),
+                )
+            )
             gaia._Gaia__message_hist = [{"role": "user", "content": "initial"}]
 
             chunks = [c async for c in gaia.ainteract("What should I use?")]
@@ -459,16 +475,18 @@ class TestPlannerAgent:
                 memory=mock_mem,
             )
             gaia._Gaia__planner_agent = MagicMock()
-            gaia._Gaia__planner_agent.run = AsyncMock(return_value=MagicMock(
-                output=PlannerResult(
-                    retrieve=False,
-                    queries=[],
-                    note="",
-                ),
-            ))
+            gaia._Gaia__planner_agent.run = AsyncMock(
+                return_value=MagicMock(
+                    output=PlannerResult(
+                        retrieve=False,
+                        queries=[],
+                        note="",
+                    ),
+                )
+            )
             gaia._Gaia__message_hist = [{"role": "user", "content": "hi"}]
 
-            chunks = [c async for c in gaia.ainteract("hi")]
+            _ = [c async for c in gaia.ainteract("hi")]
 
             assert mock_mem.semantic_search.call_count == 0
 
@@ -495,9 +513,7 @@ class TestPlannerAgent:
                 memory=mock_mem,
             )
             gaia._Gaia__planner_agent = MagicMock()
-            gaia._Gaia__planner_agent.run = AsyncMock(
-                side_effect=ValueError("boom")
-            )
+            gaia._Gaia__planner_agent.run = AsyncMock(side_effect=ValueError("boom"))
             gaia._Gaia__message_hist = [{"role": "user", "content": "test"}]
 
             chunks = [c async for c in gaia.ainteract("does this still work?")]
@@ -528,13 +544,15 @@ class TestPlannerAgent:
                 memory=mock_mem,
             )
             gaia._Gaia__planner_agent = MagicMock()
-            gaia._Gaia__planner_agent.run = AsyncMock(return_value=MagicMock(
-                output=PlannerResult(
-                    retrieve=False,
-                    queries=[],
-                    note="user switched to ChromaDB",
-                ),
-            ))
+            gaia._Gaia__planner_agent.run = AsyncMock(
+                return_value=MagicMock(
+                    output=PlannerResult(
+                        retrieve=False,
+                        queries=[],
+                        note="user switched to ChromaDB",
+                    ),
+                )
+            )
             gaia._Gaia__message_hist = [{"role": "user", "content": "test"}]
 
             [c async for c in gaia.ainteract("I just switched to ChromaDB")]
@@ -544,9 +562,7 @@ class TestPlannerAgent:
             assert mock_mem.episodic_record.call_count == 2
             calls = mock_mem.episodic_record.call_args_list
             assert calls[1][0][0] == "planner_note"
-            assert calls[1][1]["payload"]["note"] == (
-                "user switched to ChromaDB"
-            )
+            assert calls[1][1]["payload"]["note"] == ("user switched to ChromaDB")
 
     @pytest.mark.asyncio
     async def test_dedup_across_queries(self):
@@ -555,10 +571,12 @@ class TestPlannerAgent:
 
         mock_mem = MagicMock()
         # Both queries return the same fact
-        mock_mem.semantic_search = AsyncMock(side_effect=[
-            [{"content": "user likes Python", "confidence": 0.9}],
-            [{"content": "user likes Python", "confidence": 0.9}],
-        ])
+        mock_mem.semantic_search = AsyncMock(
+            side_effect=[
+                [{"content": "user likes Python", "confidence": 0.9}],
+                [{"content": "user likes Python", "confidence": 0.9}],
+            ]
+        )
         mock_mem.episodic_record = AsyncMock(return_value="evt-1")
 
         mock_main_agent = MagicMock()
@@ -576,13 +594,15 @@ class TestPlannerAgent:
                 memory=mock_mem,
             )
             gaia._Gaia__planner_agent = MagicMock()
-            gaia._Gaia__planner_agent.run = AsyncMock(return_value=MagicMock(
-                output=PlannerResult(
-                    retrieve=True,
-                    queries=["Python", "favorite language"],
-                    note="",
-                ),
-            ))
+            gaia._Gaia__planner_agent.run = AsyncMock(
+                return_value=MagicMock(
+                    output=PlannerResult(
+                        retrieve=True,
+                        queries=["Python", "favorite language"],
+                        note="",
+                    ),
+                )
+            )
             gaia._Gaia__message_hist = [{"role": "user", "content": "hi"}]
 
             [c async for c in gaia.ainteract("hi")]

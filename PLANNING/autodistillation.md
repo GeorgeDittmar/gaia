@@ -80,30 +80,45 @@ The agent's retrieval logic already ranks by confidence, so when there's a confl
 ```python
 class DistilledInsight(BaseModel):
     """A single insight distilled from accumulated episodic data."""
+
     text: str = Field(description="The distilled insight as a complete sentence")
-    category: str = Field(description="Category: preference, project, general, workflow, communication")
-    confidence: float = Field(default=0.7, ge=0.0, le=1.0,
-        description="Confidence level (0.0-1.0). Lower than extracted facts since this is inferred.")
-    source_ids: list[str] = Field(default_factory=list,
-        description="Episodic event IDs that this insight was derived from")
+    category: str = Field(
+        description="Category: preference, project, general, workflow, communication"
+    )
+    confidence: float = Field(
+        default=0.7,
+        ge=0.0,
+        le=1.0,
+        description="Confidence level (0.0-1.0). Lower than extracted facts since this is inferred.",
+    )
+    source_ids: list[str] = Field(
+        default_factory=list,
+        description="Episodic event IDs that this insight was derived from",
+    )
+
 
 class DistilledInsightResult(BaseModel):
     """Structured LLM result: a list of distilled insights."""
+
     insights: list[DistilledInsight]
+
 
 class DistilledProcedure(BaseModel):
     """A single procedure distilled from episodic data."""
+
     name: str = Field(description="Short name for the procedure")
     description: str = Field(description="What the procedure does")
-    steps: list[str] = Field(default_factory=list,
-        description="Ordered list of steps")
-    safety_level: str = Field(default="safe",
-        description="safe, caution, or danger")
-    category: str = Field(default="custom",
-        description="Communication, coding, research, productivity, system, custom")
+    steps: list[str] = Field(default_factory=list, description="Ordered list of steps")
+    safety_level: str = Field(default="safe", description="safe, caution, or danger")
+    category: str = Field(
+        default="custom",
+        description="Communication, coding, research, productivity, system, custom",
+    )
+
 
 class DistilledProcedureResult(BaseModel):
     """Structured LLM result: a list of distilled procedures."""
+
     procedures: list[DistilledProcedure]
 ```
 
@@ -167,6 +182,7 @@ async def _run_background_distillation(self) -> None:
     finally:
         self.call_later(self._run_background_distillation)
 
+
 def _schedule_background_distillation(self) -> None:
     """Start the background distillation timer."""
     self.call_later(self._run_background_distillation)
@@ -186,7 +202,7 @@ Add a handler for `/distill` that:
 
 Add to `SLASH_COMMANDS`:
 ```python
-{"cmd": "/distill", "desc": "Distill knowledge and procedures from episodic memory"},
+({"cmd": "/distill", "desc": "Distill knowledge and procedures from episodic memory"},)
 ```
 
 ## Background timing

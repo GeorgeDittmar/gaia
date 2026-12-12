@@ -18,14 +18,16 @@ These tests assert the two halves of that policy:
 """
 
 import asyncio
-from collections.abc import AsyncGenerator
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-
 from conftest import _make_mock_run_result
+
 from gaia.config import Settings
 
+if TYPE_CHECKING:
+    from gaia.gaia_tui_app import GaiaTUIApp
 
 # ── Gaia-agent level (inline removed, periodic works) ───────────────────
 
@@ -147,9 +149,7 @@ def app_with_core() -> tuple:
         # Route the periodic worker through the (mocked) core agent.
         # Must be a *callable* — ``call_after_refresh`` passes it as a
         # callback (no ``()``) so it can invoke it later.
-        app._run_periodic_extraction = lambda: core.extract_from_history(
-            max_turns=10
-        )
+        app._run_periodic_extraction = lambda: core.extract_from_history(max_turns=10)
         yield app, core
 
 

@@ -11,7 +11,7 @@
 
 ```python
 # base.py:273 (before)
-"Summary Data as of "+ str(datetime.timestamp)
+"Summary Data as of " + str(datetime.timestamp)
 ```
 
 `datetime.timestamp` (on the **class**, not an instance) is the descriptor `<method 'timestamp' of 'datetime.datetime' objects>`. `str(datetime.timestamp)` produces that literal string, which got baked into the agent's system prompt instructions, corrupting the LLM's prompt.
@@ -134,9 +134,7 @@ A fact at distance 0.76 wouldn't trigger conflict (below 0.8) and wouldn't trigg
 
 ```python
 # gaia_tui_app.py:683-685
-self._warming_timer = self.set_interval(
-    0.3, self._animate_warming
-)
+self._warming_timer = self.set_interval(0.3, self._animate_warming)
 ```
 
 During warmup, the event loop may be blocked by network I/O. `set_interval` callbacks don't fire when blocked, so the animation freezes on a single frame.

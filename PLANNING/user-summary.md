@@ -102,7 +102,7 @@ Add handler for `case "summary":`:
 
 Add to `SLASH_COMMANDS`:
 ```python
-{"cmd": "/summary", "desc": "View the current user summary"},
+({"cmd": "/summary", "desc": "View the current user summary"},)
 ```
 
 ## Testing Plan

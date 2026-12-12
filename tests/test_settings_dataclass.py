@@ -19,7 +19,7 @@ class TestMemoryConfig:
         try:
             cfg.backend = "something"
             assert False, "Should not allow mutation"
-        except Exception:
+        except Exception:  # noqa: S110, BLE001
             pass
 
 
@@ -40,7 +40,11 @@ class TestSettings:
         assert s.memory.backend == "postgres"
 
     def test_from_dict_valid(self) -> None:
-        d = {"model": "llama3.3:70b", "endpoint": "http://test.local", "encrypted": False}
+        d = {
+            "model": "llama3.3:70b",
+            "endpoint": "http://test.local",
+            "encrypted": False,
+        }
         s = Settings.from_dict(d)
         assert s.model == "llama3.3:70b"
         assert s.endpoint == "http://test.local"

@@ -9,13 +9,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-_FRONTMATTER_RE = re.compile(
-    r"^---\s*\n(.*?)\n---\s*\n?(.*)", re.DOTALL
-)
+_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n?(.*)", re.DOTALL)
 
-_YAML_PAIR_RE = re.compile(
-    r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$", re.MULTILINE
-)
+_YAML_PAIR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$", re.MULTILINE)
 
 
 def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:

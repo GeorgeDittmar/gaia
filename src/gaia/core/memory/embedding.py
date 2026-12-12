@@ -12,7 +12,6 @@ import logging
 import os
 import sys
 from functools import lru_cache
-from typing import List
 
 logger = logging.getLogger("gaia.embedding")
 
@@ -47,6 +46,7 @@ def _patch_for_macos_asyncio() -> None:
 
     if sys.platform == "darwin":
         import multiprocessing
+
         multiprocessing.set_start_method("spawn", force=True)
 
     # tqdm's ``get_lock()`` creates a ``TqdmDefaultWriteLock`` whose
@@ -83,6 +83,7 @@ def _load_model():
         _patch_for_macos_asyncio()
         try:
             from sentence_transformers import SentenceTransformer
+
             logger.info("loading embedding model '%s' …", _MODEL_NAME)
             _model = SentenceTransformer(_MODEL_NAME)
         except ImportError:
@@ -94,7 +95,7 @@ def _load_model():
 
 
 @lru_cache(maxsize=4096)
-def generate_embedding(text: str) -> List[float]:
+def generate_embedding(text: str) -> list[float]:
     """Return a 384-dim embedding for *text*.
 
     Results are cached (lru_cache) so repeated queries are free.

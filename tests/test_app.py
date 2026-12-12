@@ -73,9 +73,10 @@ class TestCheckEndpoint:
         import urllib.request
 
         # Patch at the module level where it's used
-        with patch.object(urllib.request, "Request") as mock_req, patch.object(
-            urllib.request, "urlopen"
-        ) as mock_urlopen:
+        with (
+            patch.object(urllib.request, "Request") as mock_req,
+            patch.object(urllib.request, "urlopen") as mock_urlopen,
+        ):
             self._mock_req = mock_req
             self._mock_urlopen = mock_urlopen
             yield
@@ -88,9 +89,7 @@ class TestCheckEndpoint:
         self._mock_urlopen.return_value.__enter__ = MagicMock(
             return_value=mock_response
         )
-        self._mock_urlopen.return_value.__exit__ = MagicMock(
-            return_value=None
-        )
+        self._mock_urlopen.return_value.__exit__ = MagicMock(return_value=None)
 
         result = await check_endpoint("http://localhost:11434")
         assert result == "ONLINE"
@@ -103,9 +102,7 @@ class TestCheckEndpoint:
         self._mock_urlopen.return_value.__enter__ = MagicMock(
             return_value=mock_response
         )
-        self._mock_urlopen.return_value.__exit__ = MagicMock(
-            return_value=None
-        )
+        self._mock_urlopen.return_value.__exit__ = MagicMock(return_value=None)
 
         result = await check_endpoint("http://localhost:11434")
         assert result == "ONLINE"
@@ -118,9 +115,7 @@ class TestCheckEndpoint:
         self._mock_urlopen.return_value.__enter__ = MagicMock(
             return_value=mock_response
         )
-        self._mock_urlopen.return_value.__exit__ = MagicMock(
-            return_value=None
-        )
+        self._mock_urlopen.return_value.__exit__ = MagicMock(return_value=None)
 
         result = await check_endpoint("http://localhost:11434")
         assert result == "HTTP 500"
@@ -148,9 +143,7 @@ class TestGaiaTUIAppInit:
     def test_loads_settings(self) -> None:
         """App.__init__ loads settings via load_config."""
         expected = Settings(model="test")
-        with patch(
-            "gaia.gaia_tui_app.load_config", return_value=expected
-        ) as mock_load:
+        with patch("gaia.gaia_tui_app.load_config", return_value=expected) as mock_load:
             app = GaiaTUIApp()
 
         mock_load.assert_called_once()
@@ -158,9 +151,11 @@ class TestGaiaTUIAppInit:
 
     def test_creates_agent(self) -> None:
         """App.__init__ creates a Gaia agent."""
-        with patch("gaia.gaia_tui_app.load_config", return_value=Settings()):
-            with patch("gaia.gaia_tui_app.Gaia") as mock_gaia:
-                GaiaTUIApp()
+        with (
+            patch("gaia.gaia_tui_app.load_config", return_value=Settings()),
+            patch("gaia.gaia_tui_app.Gaia") as mock_gaia,
+        ):
+            GaiaTUIApp()
 
         mock_gaia.assert_called_once()
 
@@ -182,15 +177,17 @@ class TestGaiaTUIAppInit:
         """MemoryFactory returns ChromaMemoryStore when memory backend is unknown
         (from_dict defaults to 'chroma' for invalid backends).
         """
-        with patch(
-            "gaia.gaia_tui_app.load_config",
-            return_value=Settings(
-                model="test",
-                memory=MemoryConfig(backend="chroma", memory_dir="~/.gaia/memory"),
+        with (
+            patch(
+                "gaia.gaia_tui_app.load_config",
+                return_value=Settings(
+                    model="test",
+                    memory=MemoryConfig(backend="chroma", memory_dir="~/.gaia/memory"),
+                ),
             ),
+            patch("gaia.gaia_tui_app.Gaia"),
         ):
-            with patch("gaia.gaia_tui_app.Gaia"):
-                app = GaiaTUIApp()
+            app = GaiaTUIApp()
 
         # Unknown backends default to 'chroma' via Settings.from_dict
         assert app._memory is not None
@@ -198,16 +195,18 @@ class TestGaiaTUIAppInit:
 
     def test_memory_factory_degrades_on_factory_error(self) -> None:
         """GaiaTUIApp degrades gracefully when the factory raises."""
-        with patch(
-            "gaia.gaia_tui_app.load_config",
-            return_value=Settings.from_dict({"model": "test", "memory": {"backend": "chroma"}}),
+        with (
+            patch(
+                "gaia.gaia_tui_app.load_config",
+                return_value=Settings.from_dict(
+                    {"model": "test", "memory": {"backend": "chroma"}}
+                ),
+            ),
+            patch("gaia.gaia_tui_app.Gaia"),
+            patch("gaia.gaia_tui_app.MemoryFactory.create") as mock_create,
         ):
-            with patch("gaia.gaia_tui_app.Gaia"):
-                with patch(
-                    "gaia.gaia_tui_app.MemoryFactory.create"
-                ) as mock_create:
-                    mock_create.side_effect = Exception("init failed")
-                    app = GaiaTUIApp()
+            mock_create.side_effect = Exception("init failed")
+            app = GaiaTUIApp()
 
         assert app._memory is None
 
@@ -281,7 +280,9 @@ class TestRememberCommand:
         chat_box = MagicMock()
         chat_box.mount = AsyncMock()  # mount is an async operation
         app.query_one = MagicMock(
-            side_effect=lambda sel, cls: chat_box if sel == "#chat-container" else MagicMock()
+            side_effect=lambda sel, cls: (
+                chat_box if sel == "#chat-container" else MagicMock()
+            )
         )
         app.query = MagicMock(return_value=[])
         return app, chat_box
@@ -342,7 +343,9 @@ class TestModelCommand:
         chat_box = MagicMock()
         chat_box.mount = AsyncMock()
         app.query_one = MagicMock(
-            side_effect=lambda sel, cls: chat_box if sel == "#chat-container" else MagicMock()
+            side_effect=lambda sel, cls: (
+                chat_box if sel == "#chat-container" else MagicMock()
+            )
         )
         app.query = MagicMock(return_value=[])
         return app, chat_box
@@ -386,4 +389,3 @@ class TestModelCommand:
         assert app.settings.model == "new-model"
         assert app.settings.endpoint == "http://old.local"
         assert app.settings.encrypted is False
-

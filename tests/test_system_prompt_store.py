@@ -7,7 +7,6 @@ import pytest
 
 from gaia.system_prompt import MAX_BACKUPS, SystemPromptStore
 
-
 # ── helpers ──────────────────────────────────────────────────────────
 
 
@@ -236,7 +235,7 @@ class TestAtomicWrite:
 
     def test_no_tmp_files_after_save(self, tmp_path: Path) -> None:
         """No .md.tmp files remain after save_prompt."""
-        store, prompt_path = _make_store(tmp_path)
+        store, _ = _make_store(tmp_path)
         _save(store, "test")
 
         tmp_files = list(tmp_path.glob("*.tmp"))
@@ -244,7 +243,7 @@ class TestAtomicWrite:
 
     def test_no_tmp_files_after_rollback(self, tmp_path: Path) -> None:
         """No .md.tmp files remain after rollback."""
-        store, prompt_path = _make_store(tmp_path)
+        store, _ = _make_store(tmp_path)
         _save(store, "first")
         _save(store, "second")
 

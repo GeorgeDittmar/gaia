@@ -8,7 +8,7 @@ Covers two bug fixes:
 2. ``Gaia.last_summary_time`` is exposed as a timezone-aware property.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -202,14 +202,12 @@ class TestLastSummaryTime:
         assert ts is not None, "timestamp was not set"
         assert ts.tzinfo is not None, "timestamp must be timezone-aware"
         # The TUI comparison must not raise
-        assert (datetime.now(timezone.utc) - ts).total_seconds() >= 0
+        assert (datetime.now(UTC) - ts).total_seconds() >= 0
 
     def test_property_exists_on_class(self, gaia_agent):
         """The TUI accesses ``core_agent.last_summary_time`` — guard against
         the name-mangling AttributeError regression."""
-        assert isinstance(
-            type(gaia_agent).__dict__.get("last_summary_time"), property
-        )
+        assert isinstance(type(gaia_agent).__dict__.get("last_summary_time"), property)
 
 
 # ── TUI summary check (consumer of last_summary_time) ───────────────────
@@ -238,7 +236,7 @@ class TestBackgroundSummaryCheck:
             app = GaiaTUIApp()
 
         mock_agent = MagicMock()
-        mock_agent.last_summary_time = datetime.now(timezone.utc) - timedelta(minutes=60)
+        mock_agent.last_summary_time = datetime.now(UTC) - timedelta(minutes=60)
         mock_agent.generate_user_summary = AsyncMock(return_value="new summary")
         app._GaiaTUIApp__core_agent = mock_agent
         app._memory = MagicMock()
@@ -265,7 +263,7 @@ class TestBackgroundSummaryCheck:
             app = GaiaTUIApp()
 
         mock_agent = MagicMock()
-        mock_agent.last_summary_time = datetime.now(timezone.utc)
+        mock_agent.last_summary_time = datetime.now(UTC)
         mock_agent.generate_user_summary = AsyncMock(return_value="new summary")
         app._GaiaTUIApp__core_agent = mock_agent
         app._memory = MagicMock()

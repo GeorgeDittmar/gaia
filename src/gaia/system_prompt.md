@@ -66,7 +66,9 @@ tmp.write_text(text, encoding="utf-8", newline="")
 return self._prompt_file.read_text(encoding="utf-8", newline="")
 
 # Line ~126 — rollback
-self._prompt_file.write_text(backup_path.read_text(encoding="utf-8"), encoding="utf-8", newline="")
+self._prompt_file.write_text(
+    backup_path.read_text(encoding="utf-8"), encoding="utf-8", newline=""
+)
 ```
 
 ---

@@ -29,7 +29,7 @@
 
 ```python
 # Instead of:
-collection.delete(where={'fact_id': target_id})
+collection.delete(where={"fact_id": target_id})
 
 # Use:
 collection.delete(ids=[target_id])
@@ -102,7 +102,7 @@ Replaced `call_later` with `_periodic_extraction_loop()` — an `@work` async me
 
 ```python
 # Instead of:
-if hasattr(self, '_Gaia__user_summary'):
+if hasattr(self, "_Gaia__user_summary"):
     instructions.append(f"\n## User Profile\n{self.__user_summary}")
 
 # Use:

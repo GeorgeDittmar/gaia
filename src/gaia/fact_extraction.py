@@ -59,9 +59,7 @@ async def _run_extraction(
             user_prompt, agent_response
         )
         logger.info("extraction complete — %d facts", count)
-        app.call_after_refresh(
-            lambda c=count: _do_mount_extraction_status(app, c)
-        )
+        app.call_after_refresh(lambda c=count: _do_mount_extraction_status(app, c))
     except Exception:
         logger.exception("extraction task failed")
 
@@ -103,4 +101,4 @@ def _do_mount_extraction_status(app: "GaiaTUIApp", count: int) -> None:
         )
         chat_box.scroll_end()
     except Exception:
-        pass
+        logger.debug("failed to show auto-save status", exc_info=True)

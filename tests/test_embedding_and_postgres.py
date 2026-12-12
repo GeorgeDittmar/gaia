@@ -9,6 +9,7 @@ def test_postgres_store_implements_memory_store():
     """Instantiation fails if any MemoryStore abstract method is dropped or renamed."""
     from gaia.core.memory.base import MemoryStore
     from gaia.core.memory.postgres_store import PostgresMemoryStore
+
     assert isinstance(PostgresMemoryStore(), MemoryStore)
 
 
@@ -25,7 +26,9 @@ def test_embedding_import_has_no_side_effects():
         "assert 'TQDM_DISABLE' not in os.environ, 'TQDM env var set at import';"
         "assert 'tqdm' not in sys.modules, 'tqdm imported at import'"
     )
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=False
+    )
     assert result.returncode == 0, result.stderr
 
 

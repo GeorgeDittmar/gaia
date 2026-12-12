@@ -3,9 +3,8 @@
 import json
 import logging
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
-
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from textual.containers import ScrollableContainer
 from textual.widgets import Static
@@ -30,7 +29,7 @@ def _backup_system_prompt() -> None:
     """
     if not _AGENT_MD.exists():
         return
-    ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+    ts = datetime.now().strftime("%Y%m%d-%H%M%S")  # noqa: DTZ005 — local time in backup filename
     backup_path = _AGENT_MD.with_name(f"AGENT.backup.{ts}.md")
     try:
         _AGENT_MD.rename(backup_path)
@@ -48,7 +47,7 @@ def _remove_by_id(container: ScrollableContainer, widget_id: str) -> None:
     try:
         widget = container.query_one(f"#{widget_id}")
         widget.remove()
-    except Exception:
+    except Exception:  # noqa: S110, BLE001
         pass  # widget not found — nothing to remove
 
 
@@ -89,6 +88,7 @@ class SlashCommandHandler:
                         {**self._app.settings.to_dict(), "model": arg}
                     )
                     from gaia.config import save_config
+
                     save_config(self._app.settings)
                     self._app.core_agent.reconfigure(
                         model_name=arg,
@@ -97,8 +97,7 @@ class SlashCommandHandler:
                     self._app._refresh_config_info()
                     await chat_box.mount(
                         ChatTurn(
-                            "[bold #00f0ff]Active Model Updated:[/bold #00f0ff] "
-                            f"{arg}",
+                            f"[bold #00f0ff]Active Model Updated:[/bold #00f0ff] {arg}",
                             classes="agent-msg",
                         )
                     )
@@ -124,13 +123,17 @@ class SlashCommandHandler:
                         }
                         self._app.settings = Settings.from_dict(merged)
                         from gaia.config import save_config
+
                         save_config(self._app.settings)
 
                         # Backup and write AGENT.md when system prompt changed
                         prompt_changed = False
                         try:
                             old_agent_md = _AGENT_MD.read_text(encoding="utf-8")
-                            if old_agent_md.strip() != self._app.settings.system_prompt.strip():
+                            if (
+                                old_agent_md.strip()
+                                != self._app.settings.system_prompt.strip()
+                            ):
                                 _backup_system_prompt()
                                 _AGENT_MD.write_text(
                                     self._app.settings.system_prompt,
@@ -139,14 +142,17 @@ class SlashCommandHandler:
                                 prompt_changed = True
                                 logger.info("updated AGENT.md with new system prompt")
                         except Exception:
-                            logger.exception("failed to update AGENT.md — settings persisted anyway")
+                            logger.exception(
+                                "failed to update AGENT.md — settings persisted anyway"
+                            )
 
                         self._app.core_agent.reconfigure(
                             model_name=self._app.settings.model,
                             endpoint=self._app.settings.endpoint,
                             system_prompt=(
                                 self._app.settings.system_prompt
-                                if prompt_changed else ""
+                                if prompt_changed
+                                else ""
                             ),
                             max_context_tokens=self._app.settings.max_context_tokens,
                         )
@@ -241,9 +247,7 @@ class SlashCommandHandler:
                     f"  • Memory Backend: {mem_status}\n"
                     f"  • Config File: {SETTINGS_FILE.resolve()}"
                 )
-                await chat_box.mount(
-                    ChatTurn(status_info, classes="agent-msg")
-                )
+                await chat_box.mount(ChatTurn(status_info, classes="agent-msg"))
 
             case "remember":
                 if arg:
@@ -282,10 +286,7 @@ class SlashCommandHandler:
             case "extract":
                 # Clean up any leftover status widget from previous runs
                 _remove_by_id(chat_box, "extract-status")
-                if (
-                    self._app._memory is not None
-                    and self._app.core_agent is not None
-                ):
+                if self._app._memory is not None and self._app.core_agent is not None:
                     await chat_box.mount(
                         ChatTurn(
                             "[bold #00f0ff]Extracting facts...[/bold #00f0ff]",
@@ -296,21 +297,17 @@ class SlashCommandHandler:
                     chat_box.scroll_end()
 
                     try:
-                        count = await (
-                            self._app.core_agent.extract_from_history(
-                                max_turns=40,
-                                all_turns=True,
-                            )
+                        count = await self._app.core_agent.extract_from_history(
+                            max_turns=40,
+                            all_turns=True,
                         )
-                        widget = chat_box.query_one(
-                            "#extract-status", ChatTurn
-                        )
+                        widget = chat_box.query_one("#extract-status", ChatTurn)
                         if count == 0:
                             widget.update(
-                                f"[bold #ff007f]Extraction complete:[/bold #ff007f] "
-                                f"[bold]0[/bold] new facts.\n"
-                                f"[dim]All facts already in memory (deduped). "
-                                f"Run /memory-stats to see current counts.[/dim]"
+                                "[bold #ff007f]Extraction complete:[/bold #ff007f] "
+                                "[bold]0[/bold] new facts.\n"
+                                "[dim]All facts already in memory (deduped). "
+                                "Run /memory-stats to see current counts.[/dim]"
                             )
                         else:
                             widget.update(
@@ -325,6 +322,7 @@ class SlashCommandHandler:
                             ts = agent.last_extracted_timestamp
                             if ts:
                                 from dataclasses import asdict
+
                                 merged = {
                                     **self._app.settings.to_dict(),
                                     "memory": {
@@ -334,24 +332,21 @@ class SlashCommandHandler:
                                 }
                                 self._app.settings = Settings.from_dict(merged)
                                 from gaia.config import save_config
+
                                 save_config(self._app.settings)
-                                logger.info(
-                                    "extraction cutoff persisted: %s", ts[:30]
-                                )
+                                logger.info("extraction cutoff persisted: %s", ts[:30])
                         except Exception:
                             logger.exception("failed to persist extraction cutoff")
 
                     except Exception:
                         logger.exception("extract failed")
                         try:
-                            widget = chat_box.query_one(
-                                "#extract-status", ChatTurn
-                            )
+                            widget = chat_box.query_one("#extract-status", ChatTurn)
                             widget.update(
                                 "[bold #ff007f]Extraction failed — "
                                 "check logs.[/bold #ff007f]"
                             )
-                        except Exception:
+                        except Exception:  # noqa: S110, BLE001 — best-effort status; failure already logged
                             pass
                 else:
                     await chat_box.mount(
@@ -366,10 +361,7 @@ class SlashCommandHandler:
                 # Debug mode: do one extraction on the latest turn and show
                 # raw output
                 _remove_by_id(chat_box, "extract-debug-status")
-                if (
-                    self._app._memory is not None
-                    and self._app.core_agent is not None
-                ):
+                if self._app._memory is not None and self._app.core_agent is not None:
                     await chat_box.mount(
                         ChatTurn(
                             "[bold #00f0ff]Debug extraction...[/bold #00f0ff]",
@@ -409,10 +401,8 @@ class SlashCommandHandler:
                             )
                             widget.update(status_text)
                             # Now actually run extraction
-                            count = (
-                                await self._app.core_agent.post_turn_extract(
-                                    user_msg, agent_resp
-                                )
+                            count = await self._app.core_agent.post_turn_extract(
+                                user_msg, agent_resp
                             )
                             # Replace with result
                             widget.remove()
@@ -441,7 +431,7 @@ class SlashCommandHandler:
                                 "[bold #ff007f]Extract failed — "
                                 "check logs.[/bold #ff007f]"
                             )
-                        except Exception:
+                        except Exception:  # noqa: S110, BLE001 — best-effort status; failure already logged
                             pass
                     chat_box.scroll_end()
                 else:
@@ -496,9 +486,13 @@ class SlashCommandHandler:
                         backend = self._app.settings.memory.backend
                         err_msg = str(exc).strip()
                         # Avoid leaking credentials in the displayed message
-                        safe_msg = err_msg.replace(
-                            self._app.settings.memory.endpoint or "", "****"
-                        ) if self._app.settings.memory.endpoint else err_msg
+                        safe_msg = (
+                            err_msg.replace(
+                                self._app.settings.memory.endpoint or "", "****"
+                            )
+                            if self._app.settings.memory.endpoint
+                            else err_msg
+                        )
                         if backend == "postgres":
                             hint = (
                                 f"PostgreSQL connection failed: {safe_msg}"
@@ -539,8 +533,7 @@ class SlashCommandHandler:
                         return
                     await chat_box.mount(
                         ChatTurn(
-                            f"[bold #00f0ff]User Summary:[/bold #00f0ff]\n"
-                            f"{content}",
+                            f"[bold #00f0ff]User Summary:[/bold #00f0ff]\n{content}",
                             classes="agent-msg",
                         )
                     )
@@ -555,10 +548,7 @@ class SlashCommandHandler:
                     )
 
             case "regenerate":
-                if (
-                    self._app._memory is not None
-                    and self._app.core_agent is not None
-                ):
+                if self._app._memory is not None and self._app.core_agent is not None:
                     await chat_box.mount(
                         ChatTurn(
                             "[bold #00f0ff]Regenerating user summary...[/bold #00f0ff]",
@@ -569,9 +559,7 @@ class SlashCommandHandler:
                     chat_box.scroll_end()
 
                     try:
-                        summary = await (
-                            self._app.core_agent.generate_user_summary()
-                        )
+                        summary = await self._app.core_agent.generate_user_summary()
                     except Exception:
                         logger.exception("summary regeneration failed")
                         _remove_by_id(chat_box, "summary-status")

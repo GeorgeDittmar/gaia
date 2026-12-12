@@ -1,6 +1,6 @@
 """Settings / configuration modal dialog."""
 
-from typing import Any
+from typing import Any, ClassVar
 
 from textual.app import ComposeResult
 from textual.containers import Horizontal, ScrollableContainer, Vertical
@@ -13,7 +13,9 @@ from gaia.config import DEFAULT_SETTINGS, Settings
 class SettingsModal(ModalScreen[dict[str, Any] | None]):
     """Interactive pop-up sub-window for system configuration."""
 
-    BINDINGS = [("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[tuple[str, str, str]]] = [
+        ("escape", "cancel", "Cancel"),
+    ]
 
     CSS = """
     SettingsModal {
@@ -142,18 +144,14 @@ class SettingsModal(ModalScreen[dict[str, Any] | None]):
                 )
 
                 with Horizontal(classes="switch-row"):
-                    yield Label(
-                        "SQLCipher Vault Encryption:", classes="switch-label"
-                    )
+                    yield Label("SQLCipher Vault Encryption:", classes="switch-label")
                     yield Switch(
                         value=bool(self.current_settings.encrypted),
                         id="encrypt-switch",
                     )
 
             with Horizontal(id="button-bar"):
-                yield Button(
-                    "Cancel [Esc]", id="cancel-btn", variant="error"
-                )
+                yield Button("Cancel [Esc]", id="cancel-btn", variant="error")
                 yield Button("Save & Apply", id="save-btn", variant="success")
 
     def on_mount(self) -> None:

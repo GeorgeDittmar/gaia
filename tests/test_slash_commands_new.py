@@ -20,6 +20,7 @@ class TestBackupSystemPrompt:
 
         with patch("gaia.slash_commands._AGENT_MD", agent_md):
             from gaia.slash_commands import _backup_system_prompt
+
             _backup_system_prompt()
 
         backup_files = list(tmp_path.glob("AGENT.backup.*.md"))
@@ -35,6 +36,7 @@ class TestBackupSystemPrompt:
 
         with patch("gaia.slash_commands._AGENT_MD", agent_md):
             from gaia.slash_commands import _backup_system_prompt
+
             _backup_system_prompt()
 
         backup_files = list(tmp_path.glob("AGENT.backup.*.md"))
@@ -43,7 +45,9 @@ class TestBackupSystemPrompt:
         # Verify filename pattern
         filename = backup_files[0].name
         pattern = r"AGENT\.backup\.\d{8}-\d{6}\.md"
-        assert re.match(pattern, filename), f"Filename '{filename}' doesn't match pattern"
+        assert re.match(pattern, filename), (
+            f"Filename '{filename}' doesn't match pattern"
+        )
 
     def test_no_backup_when_agent_md_missing(self, tmp_path: Path):
         """_backup_system_prompt does nothing when AGENT.md doesn't exist."""
@@ -52,6 +56,7 @@ class TestBackupSystemPrompt:
 
         with patch("gaia.slash_commands._AGENT_MD", agent_md):
             from gaia.slash_commands import _backup_system_prompt
+
             _backup_system_prompt()
 
         # No files should be created
@@ -79,7 +84,9 @@ class TestSettingsSaveFlow:
             chat_box = MagicMock()
             chat_box.mount = AsyncMock()
             app.query_one = MagicMock(
-                side_effect=lambda sel, cls: chat_box if sel == "#chat-container" else MagicMock()
+                side_effect=lambda sel, cls: (
+                    chat_box if sel == "#chat-container" else MagicMock()
+                )
             )
             return app, chat_box
 
@@ -91,10 +98,11 @@ class TestSettingsSaveFlow:
         original_cwd = Path.cwd()
         try:
             import os
+
             os.chdir(tmp_path)
 
             with patch("gaia.slash_commands._AGENT_MD", agent_md):
-                from gaia.slash_commands import _backup_system_prompt, _remove_by_id
+                from gaia.slash_commands import _backup_system_prompt
 
                 # Verify backup function exists and works
                 _backup_system_prompt()
@@ -112,13 +120,13 @@ class TestSettingsSaveFlow:
         original_cwd = Path.cwd()
         try:
             import os
+
             os.chdir(tmp_path)
 
             with patch("gaia.slash_commands._AGENT_MD", agent_md):
                 from gaia.slash_commands import (
                     _AGENT_MD,
                     _backup_system_prompt,
-                    _remove_by_id,
                 )
 
                 # Simulate the caller's conditional: only call backup if prompt changed
@@ -146,13 +154,13 @@ class TestSettingsSaveFlow:
         original_cwd = Path.cwd()
         try:
             import os
+
             os.chdir(tmp_path)
 
             with patch("gaia.slash_commands._AGENT_MD", agent_md):
                 from gaia.slash_commands import (
                     _AGENT_MD,
                     _backup_system_prompt,
-                    _remove_by_id,
                 )
 
                 # Simulate the conditional logic from the settings save flow
@@ -193,6 +201,7 @@ class TestSettingsModalTextArea:
         original_cwd = Path.cwd()
         try:
             import os
+
             os.chdir(tmp_path)
 
             with patch("gaia.gaia_tui_app.load_config") as mock_load_config:
@@ -252,15 +261,19 @@ class TestExtractFromHistory:
     async def test_queries_episodic_memory(self):
         """extract_from_history queries episodic memory for turns."""
         mock_memory = AsyncMock()
-        mock_memory.episodic_search = AsyncMock(return_value=[
-            {
-                "event_id": "evt-1",
-                "payload": json.dumps({
-                    "user_prompt": "Hello, I use Python.",
-                    "agent_response": "Great choice!",
-                }),
-            }
-        ])
+        mock_memory.episodic_search = AsyncMock(
+            return_value=[
+                {
+                    "event_id": "evt-1",
+                    "payload": json.dumps(
+                        {
+                            "user_prompt": "Hello, I use Python.",
+                            "agent_response": "Great choice!",
+                        }
+                    ),
+                }
+            ]
+        )
         # Fact should not be deduped, and no conflict should be detected
         # (both checks call semantic_similarity_search; empty = no match)
         mock_memory.semantic_similarity_search = AsyncMock(return_value=[])
@@ -279,7 +292,9 @@ class TestExtractFromHistory:
             # Mock the extraction agent
             mock_extraction_agent = MagicMock()
             mock_result = MagicMock()
-            mock_result.output.facts = [MagicMock(text="User uses Python", confidence=0.8)]
+            mock_result.output.facts = [
+                MagicMock(text="User uses Python", confidence=0.8)
+            ]
             mock_extraction_agent.run = AsyncMock(return_value=mock_result)
             agent._Gaia__extraction_agent = mock_extraction_agent
 
@@ -303,9 +318,11 @@ class TestExtractFromHistoryMalformedPayloads:
     async def test_handles_missing_keys_in_payload(self):
         """extract_from_history skips entries missing user_prompt/agent_response."""
         mock_memory = AsyncMock()
-        mock_memory.episodic_search = AsyncMock(return_value=[
-            {"event_id": "evt-1", "payload": json.dumps({"orphan_field": "value"})},
-        ])
+        mock_memory.episodic_search = AsyncMock(
+            return_value=[
+                {"event_id": "evt-1", "payload": json.dumps({"orphan_field": "value"})},
+            ]
+        )
 
         with (
             patch("gaia.core.agent.base.OpenAIChatModel"),
@@ -327,9 +344,11 @@ class TestExtractFromHistoryMalformedPayloads:
     async def test_handles_corrupted_json(self):
         """extract_from_history skips entries with invalid JSON payloads."""
         mock_memory = AsyncMock()
-        mock_memory.episodic_search = AsyncMock(return_value=[
-            {"event_id": "evt-1", "payload": "not valid json {{{"},
-        ])
+        mock_memory.episodic_search = AsyncMock(
+            return_value=[
+                {"event_id": "evt-1", "payload": "not valid json {{{"},
+            ]
+        )
 
         with (
             patch("gaia.core.agent.base.OpenAIChatModel"),
